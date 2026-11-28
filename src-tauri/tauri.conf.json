@@ -1,0 +1,6 @@
+{
+  "productName":"资源包工作台", "version":"0.1.0", "identifier":"studio.resourcepack.desktop",
+  "build":{"beforeDevCommand":"npm run dev","devUrl":"http://localhost:1420","beforeBuildCommand":"npm run build","frontendDist":"../dist"},
+  "app":{"windows":[{"create":false,"visible":false,"title":"资源包工作台","width":1120,"height":760,"minWidth":800,"minHeight":560}],"security":{"csp":"default-src 'self'; connect-src ipc: http://ipc.localhost; img-src 'self' data:; style-src 'self' 'unsafe-inline'"}},
+  "bundle":{"active":true,"targets":["nsis"],"windows":{"nsis":{"installMode":"currentUser","languages":["SimpChinese"]}}}
+}
