@@ -1,0 +1,23 @@
+{
+  "name": "resource-pack-workbench",
+  "version": "0.2.0",
+  "private": true,
+  "description": "Minecraft Java 版资源包工作台",
+  "main": "main.cjs",
+  "scripts": {
+    "build": "tsc && node scripts/ui-assets.mjs",
+    "start": "npm run build && electron .",
+    "portable": "npm run build && node scripts/portable.cjs",
+    "test": "node --test tests/project.test.cjs tests/variants.test.cjs tests/downloads.test.cjs"
+  },
+  "dependencies": {
+    "adm-zip": "0.6.1"
+  },
+  "devDependencies": {
+    "@fontsource-variable/geist": "5.3.0",
+    "electron": "42.11.18",
+    "playwright-core": "^1.56.0",
+    "reicon": "1.2.5",
+    "typescript": "~5.9.3"
+  }
+}

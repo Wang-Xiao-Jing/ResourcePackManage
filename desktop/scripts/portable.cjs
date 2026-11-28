@@ -1,0 +1,5 @@
+const fs=require('node:fs/promises');
+const path=require('node:path');
+const Zip=require('adm-zip');
+async function build(){const root=path.resolve(__dirname,'..');const dist=path.dirname(require('electron'));const output=path.join(root,'release','资源包工作台');const app=path.join(output,'resources','app');await fs.mkdir(output,{recursive:true});await fs.cp(dist,output,{recursive:true,filter:item=>!['default_app.asar','electron.exe'].includes(path.basename(item))});await fs.copyFile(path.join(dist,'electron.exe'),path.join(output,'资源包工作台.exe'));await fs.mkdir(app,{recursive:true});for(const name of ['main.cjs','preload.cjs','project.cjs','official.cjs','conversion.cjs','package.json','ui'])await fs.cp(path.join(root,name),path.join(app,name),{recursive:true,filter:item=>!item.endsWith('.ts')});await fs.cp(path.dirname(require.resolve('adm-zip/package.json')),path.join(app,'node_modules','adm-zip'),{recursive:true});const zip=new Zip();zip.addLocalFolder(output,'资源包工作台');await zip.writeZipPromise(path.join(root,'release','资源包工作台-Windows-x64.zip'));console.log(output);}
+build().catch(error=>{console.error(error);process.exitCode=1;});
