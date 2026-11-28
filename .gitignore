@@ -1,0 +1,6 @@
+/node_modules/
+/dist/
+/src-tauri/target/
+/src-tauri/gen/
+/资源包工作台/
+/工作台原目录-*/
