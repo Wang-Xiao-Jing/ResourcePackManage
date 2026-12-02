@@ -4,3 +4,12 @@
 /src-tauri/gen/
 /资源包工作台/
 /工作台原目录-*/
+/.idea/
+/run/
+workbench-data/
+工作台数据/
+.workbench-profile
+*.bak
+*.orig
+*.tmp
+*.log

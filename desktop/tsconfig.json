@@ -1,1 +1,1 @@
-{"compilerOptions":{"strict":true,"target":"ES2022","lib":["DOM","ES2022"],"types":[],"module":"none","outDir":"ui/build"},"include":["ui/*.ts"]}
+{"compilerOptions":{"strict":true,"target":"ES2022","lib":["DOM","ES2022"],"types":[],"module":"none","rootDir":"ui","outDir":"ui/build"},"include":["ui/*.ts","ui/editor/*.ts"]}
