@@ -1,0 +1,24 @@
+{
+  "_meta": {
+    "id": "nord",
+    "name": "北欧蓝",
+    "base": "dark"
+  },
+  "tokens": {
+    "--pal-well": "#262b36",
+    "--bg": "#242933",
+    "--rail": "#1e222b",
+    "--surface": "#2e3440",
+    "--surface-2": "#353c4a",
+    "--ink": "#eceff4",
+    "--muted": "#9aa7bc",
+    "--wash": "#3b4252",
+    "--wash-hover": "#434c5e",
+    "--line": "#404859",
+    "--field-line": "#4c566a",
+    "--accent": "#88c0d0",
+    "--accent-hover": "#8fbcbb",
+    "--accent-soft": "rgba(136,192,208,0.18)",
+    "--primary-ink": "#1d2530"
+  }
+}

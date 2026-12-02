@@ -1,0 +1,33 @@
+{
+  "_meta": {
+    "id": "mc-classic",
+    "name": "Minecraft 常用",
+    "nameKey": "palette.minecraftCommon"
+  },
+  "colors": [
+    "#1d1d21",
+    "#474f52",
+    "#9d9d97",
+    "#f9fffe",
+    "#b02e26",
+    "#f9801d",
+    "#fed83d",
+    "#80c71f",
+    "#5e7c16",
+    "#169c9c",
+    "#3ab3da",
+    "#3c44aa",
+    "#8932b8",
+    "#c74ebd",
+    "#f38baa",
+    "#835432",
+    "#c69c6d",
+    "#8c6239",
+    "#593e25",
+    "#7f7f7f",
+    "#a8a8a8",
+    "#545454",
+    "#38bdf8",
+    "#2f5d73"
+  ]
+}

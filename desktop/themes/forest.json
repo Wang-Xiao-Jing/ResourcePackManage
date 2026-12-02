@@ -1,0 +1,24 @@
+{
+  "_meta": {
+    "id": "forest",
+    "name": "松林",
+    "base": "dark"
+  },
+  "tokens": {
+    "--pal-well": "#17211c",
+    "--bg": "#121916",
+    "--rail": "#0d1310",
+    "--surface": "#19231e",
+    "--surface-2": "#202d26",
+    "--ink": "#eaf2ed",
+    "--muted": "#90a89a",
+    "--wash": "#24322b",
+    "--wash-hover": "#2d3f36",
+    "--line": "#2b3c33",
+    "--field-line": "#394f44",
+    "--accent": "#5ec796",
+    "--accent-hover": "#79d6ab",
+    "--accent-soft": "rgba(94,199,150,0.16)",
+    "--primary-ink": "#0d2218"
+  }
+}

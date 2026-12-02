@@ -1,0 +1,24 @@
+{
+  "_meta": {
+    "id": "light",
+    "name": "浅色",
+    "base": "light"
+  },
+  "tokens": {
+    "--pal-well": "#e6e8ed",
+    "--bg": "#f3f5f8",
+    "--rail": "#e9edf3",
+    "--surface": "#ffffff",
+    "--surface-2": "#f7f9fc",
+    "--ink": "#181c24",
+    "--muted": "#646e7d",
+    "--wash": "#eef1f6",
+    "--wash-hover": "#e2e7f0",
+    "--line": "#dce1ea",
+    "--field-line": "#c7cfdc",
+    "--accent": "#2563eb",
+    "--accent-hover": "#1d4ed8",
+    "--accent-soft": "rgba(37,99,235,0.12)",
+    "--primary-ink": "#ffffff"
+  }
+}

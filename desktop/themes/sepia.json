@@ -1,0 +1,24 @@
+{
+  "_meta": {
+    "id": "sepia",
+    "name": "暖纸",
+    "base": "light"
+  },
+  "tokens": {
+    "--pal-well": "#eae2d3",
+    "--bg": "#f2ece1",
+    "--rail": "#e8dfd0",
+    "--surface": "#fbf7ef",
+    "--surface-2": "#f5efe3",
+    "--ink": "#2e261d",
+    "--muted": "#766858",
+    "--wash": "#ebe2d2",
+    "--wash-hover": "#e1d5c0",
+    "--line": "#ddd1bc",
+    "--field-line": "#c9b99e",
+    "--accent": "#9a5b32",
+    "--accent-hover": "#7e4825",
+    "--accent-soft": "rgba(154,91,50,0.14)",
+    "--primary-ink": "#ffffff"
+  }
+}
