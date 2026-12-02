@@ -1,0 +1,19 @@
+.path-breadcrumb{position:relative;min-width:0}
+.path-breadcrumb-trail{display:flex;align-items:center;min-width:0;gap:4px;list-style:none;margin:0;padding:0}
+.path-breadcrumb-item{display:flex;align-items:center;min-width:0;gap:4px}
+.path-breadcrumb-item:not(:first-child)::before{content:"›" / "";flex:none;color:var(--muted)}
+.path-breadcrumb-item[hidden],.path-breadcrumb-item:has(>[hidden]){display:none}
+.path-breadcrumb-segment{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.path-breadcrumb-item:last-child{flex:0 1 auto}
+.path-breadcrumb-segment[aria-current]{font-weight:600;color:var(--ink)}
+.path-breadcrumb-trail button{min-height:22px;padding:1px 3px;border:0;border-radius:4px;background:transparent;color:var(--accent);font:inherit;box-shadow:none}
+.path-breadcrumb-trail button:hover{background:var(--wash-hover);text-decoration:underline}
+.path-breadcrumb-trail button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.path-breadcrumb:not(.path-breadcrumb-top) .path-breadcrumb-item:first-child:not(:last-child){flex:0 1 auto;min-width:min(2.4rem,38%);max-width:42%}
+.path-breadcrumb-measuring .path-breadcrumb-item{flex:none}
+.path-breadcrumb-gap{flex:none}
+.path-breadcrumb-menu{min-width:min(130px,calc(100vw - 16px));max-width:min(280px,calc(100vw - 16px));overflow:auto}
+.path-breadcrumb-menu>button{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.path-breadcrumb-top .app-brand-name{overflow:hidden;text-overflow:ellipsis}
+.path-breadcrumb-top .path-breadcrumb-item:first-child{flex:0 1 auto}
+.path-breadcrumb-top #active{max-width:220px}
