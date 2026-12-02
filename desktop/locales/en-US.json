@@ -457,6 +457,8 @@
   "dialog.packCheck.title": "Resource pack check",
   "dialog.logs.empty": "No logs for this session",
   "dialog.about.description": "Resource Pack Studio {version}\nMinecraft: Java Edition resource pack manager",
+  "dialog.about.releaseTitle": "What's new",
+  "dialog.about.releaseEmpty": "No release notes are available for this version.",
   "dialog.about.credit": "Developed by 王小尽 WangXiaoJun",
   "keybind.tool.hand": "Hand",
   "keybind.tool.zoom": "Zoom",

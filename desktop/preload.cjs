@@ -4,6 +4,7 @@ methods.push('locales','openLocalesDir','icons','openIconsDir','themes','openThe
 methods.push('createNamespace','createTextureFolder','saveCustomPalette','readClipboardPng','writeClipboardPng');
 methods.push('ase:open','spritesheet:import','spritesheet:export','mcmeta:read','mcmeta:write');
 methods.push('local:open','local:pick-save','local:save','toolProjectImpact','closeProject');
+methods.push('app:releaseNotes');
 methods.push('keybindings:load','keybindings:save','keybindings:reset','keybindings:openDir');
 methods.push('locale:catalog','locale:install','locale:remove','locale:set-source','locale:set-active');
 methods.push('renameTexture','moveTexture','duplicateTexture','deleteTexture');

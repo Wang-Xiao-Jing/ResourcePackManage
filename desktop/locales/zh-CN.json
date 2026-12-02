@@ -457,6 +457,8 @@
   "dialog.packCheck.title": "资源包检查",
   "dialog.logs.empty": "本次运行暂无记录",
   "dialog.about.description": "资源包工作台 {version}\nMinecraft Java 版资源包管理器",
+  "dialog.about.releaseTitle": "当前版本更新",
+  "dialog.about.releaseEmpty": "暂无此版本的更新日志。",
   "dialog.about.credit": "王小尽 WangXiaoJun 开发",
   "settings.locale.directoryNotice": "语言目录：{path}",
   "settings.themeDirectoryNotice": "主题目录：{path}",

@@ -4,13 +4,14 @@ const {spawnSync}=require('node:child_process');
 const Zip=require('adm-zip');
 
 const {protectedName}=require('../paths.cjs');
+const {assertVersionInChangelog}=require('../changelog.cjs');
 const {desktop,release,version,publishArtifact,assertAmd64Pe}=require('./release-paths.cjs');
 const product='ResourcePackWorkbench';
 const runtimeFiles=['chrome_100_percent.pak','chrome_200_percent.pak','d3dcompiler_47.dll','dxcompiler.dll','dxil.dll',
   'ffmpeg.dll','icudtl.dat','libEGL.dll','libGLESv2.dll','LICENSE','LICENSES.chromium.html','resources.pak',
   'snapshot_blob.bin','v8_context_snapshot.bin','version','vk_swiftshader_icd.json','vk_swiftshader.dll','vulkan-1.dll',
   'locales/zh-CN.pak','locales/en-US.pak'];
-const appFiles=['main.cjs','preload.cjs','project.cjs','official.cjs','client-assets.cjs','locales.cjs','locale-store.cjs','icons.cjs','themes.cjs','palettes.cjs','conversion.cjs','keybindings.cjs','locales/zh-CN.json','locales/en-US.json','ui/index.html',
+const appFiles=['main.cjs','preload.cjs','changelog.cjs','project.cjs','official.cjs','client-assets.cjs','locales.cjs','locale-store.cjs','icons.cjs','themes.cjs','palettes.cjs','conversion.cjs','keybindings.cjs','locales/zh-CN.json','locales/en-US.json','ui/index.html',
   'texture-project.cjs','i18n-format.cjs','paths.cjs','mc-lang.cjs','version-rules.cjs','resource-sources.cjs','local-textures.cjs'];
 const appDirs=['icons','themes','palettes','tools','ui/build','ui/licenses'];
 const appAsset=/\.(cjs|js|json|svg|png|webp|woff2|txt)$/i;
@@ -57,6 +58,11 @@ function packageContents(manifest){
 
 function payloadPlan({appRoot=desktop,runtime=path.dirname(require('electron')),
   dependency=path.dirname(require.resolve('adm-zip/package.json')),license=path.resolve(appRoot,'../LICENSE')}={}){
+  const releaseLog=path.resolve(appRoot,'../CHANGELOG.md'),packageFile=path.join(appRoot,'package.json');
+  checkedSource(packageFile,'file');
+  const manifest=JSON.parse(fs.readFileSync(packageFile,'utf8'));
+  checkedSource(releaseLog,'file');
+  assertVersionInChangelog(releaseLog,manifest.version);
   for(const directory of [appRoot,runtime,dependency,path.join(appRoot,'ui')])checkedSource(directory,'directory');
   const plan=new Map(),names=new Set();
   const add=(name,source,contents)=>{
@@ -75,9 +81,8 @@ function payloadPlan({appRoot=desktop,runtime=path.dirname(require('electron')),
   for(const name of filesIn(dependency,'',name=>dependencyAsset.test(name)))
     add(appPrefix+`node_modules/adm-zip/${name}`,path.join(dependency,name));
   add(appPrefix+'LICENSE',license);
-  const packageFile=path.join(appRoot,'package.json');
-  checkedSource(packageFile,'file');
-  add(appPrefix+'package.json',undefined,packageContents(JSON.parse(fs.readFileSync(packageFile,'utf8'))));
+  add(appPrefix+'CHANGELOG.md',releaseLog);
+  add(appPrefix+'package.json',undefined,packageContents(manifest));
   return plan;
 }
 

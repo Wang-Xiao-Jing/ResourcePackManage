@@ -215,9 +215,34 @@ const motion=field('motion');motion.checked=localStorage.getItem('motion')!=='of
 function applyMotion(){document.documentElement.dataset.motion=motion.checked?'on':'off';}
 applyMotion();motion.onchange=()=>{applyMotion();localStorage.setItem('motion',document.documentElement.dataset.motion!);};
 const panel=element<HTMLDialogElement>('panel');
+type ReleaseNotes={version:string;date:string|null;summary:string;sections:{title:string;items:string[]}[]};
+let releaseRequest=0;
+async function showReleaseNotes(){
+ const generation=++releaseRequest,notes=element('about-release-notes'),version=element('about-release-version'),date=element<HTMLTimeElement>('about-release-date'),empty=element('about-release-empty');
+ notes.replaceChildren();notes.hidden=true;version.hidden=true;date.hidden=true;empty.hidden=true;
+ const release=await request<ReleaseNotes|null>('app:releaseNotes').catch(()=>null);
+ if(generation!==releaseRequest||!panel.open||!panel.classList.contains('about-dialog'))return;
+ if(!release){empty.hidden=false;return;}
+ const append=(parent:HTMLElement,tag:string,value:string)=>{
+  const entry=document.createElement(tag);entry.textContent=value;parent.append(entry);
+ };
+ version.textContent=release.version;version.hidden=false;
+ date.textContent=release.date??'';date.dateTime=release.date??'';date.hidden=!release.date;
+ if(release.summary)append(notes,'p',release.summary);
+ for(const section of release.sections){
+  if(!section.items.length)continue;
+  append(notes,'h4',section.title);
+  const list=document.createElement('ul');
+  for(const item of section.items)append(list,'li',item);
+  notes.append(list);
+ }
+ notes.scrollTop=0;notes.hidden=false;
+}
 function showPanel(kind:'logs'|'about'|'settings'|'downloads'|'check',body?:UiText){
  const logs=kind==='logs',settings=kind==='settings',check=kind==='check';text('panel-title',()=>logs?t('nav.runtimeLog'):check?t('dialog.packCheck.title'):t(kind));element('settings-layout').hidden=!settings;panel.classList.toggle('settings-dialog',settings);
+ const about=kind==='about';panel.classList.toggle('about-dialog',about);element('about-release').hidden=!about;
  const downloads=kind==='downloads';element('job-list').hidden=!downloads;element('panel-body').hidden=settings||downloads;text('download-message','');text('panel-body',()=>logs?(journal.join('\n\n')||t('dialog.logs.empty')):check?resolveText(body??''):settings||downloads?'':`${t('dialog.about.description',{version:element('app-version').textContent})}\n${t('dialog.about.credit')}`);panel.classList.toggle('drawer',logs||downloads||check);if(!panel.open)panel.showModal();if(settings){StudioPages.init(element('settings-layout'),'settings');setCategory(category);}if(settings||downloads)void syncDownloads(settings);
+ if(about)void showReleaseNotes();
 }
 let category='appearance',cachedOnly=false,catalogBusy=false,clientIds:string[]=[];
 function setCategory(key:string){category=key;for(const [section,tab] of [['appearance','appearance'],['clients','clients'],['download-settings','sources']]){element(section).hidden=key!==tab;element('nav-'+tab).setAttribute('aria-pressed',String(key===tab));}field('settings-theme').value=theme.value;field('settings-locale').value=window.i18n.locale();window.uiDropdown.sync(element<HTMLSelectElement>('settings-theme'));window.uiDropdown.sync(element<HTMLSelectElement>('settings-locale'));if(key==='clients'){showClients(cachedOnly);if(!clientIds.length&&!cachedOnly)void refreshClients();}}

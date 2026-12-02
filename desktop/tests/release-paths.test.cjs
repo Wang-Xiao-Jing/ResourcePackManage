@@ -5,8 +5,9 @@ const os=require('node:os');
 const path=require('node:path');
 const Zip=require('adm-zip');
 const {createReleasePaths,version,assertAmd64Pe}=require('../scripts/release-paths.cjs');
-const {packageContents,product}=require('../scripts/portable.cjs');
+const {packageContents,payloadPlan,product}=require('../scripts/portable.cjs');
 const {verifyPayload}=require('../scripts/installer.cjs');
+const {parseChangelog,getReleaseNotes,assertVersionInChangelog,readCurrentReleaseNotes}=require('../changelog.cjs');
 const manifest=require('../package.json');
 
 async function fixture(context){
@@ -29,6 +30,45 @@ async function write(root,relative,contents){
   return file;
 }
 const read=(root,relative)=>fs.readFile(path.join(root,relative),'utf8');
+const repositoryChangelog=path.join(__dirname,'../../CHANGELOG.md');
+
+test('根日志精确匹配当前版本及四个更新分类，并识别 0.3.1 基线',async()=>{
+  const markdown=await fs.readFile(repositoryChangelog,'utf8');
+  assert.equal(parseChangelog(markdown)[0].version,manifest.version);
+  const release=getReleaseNotes(markdown,'0.3.2');
+  assert.equal(release.date,'2026-12-02');
+  assert.match(release.summary,/相比 0\.3\.1/);
+  assert.deepEqual(release.sections.map(section=>section.title),['新增功能','体验优化与重构','问题修复','发布与打包加固']);
+  assert.ok(release.sections.every(section=>section.items.length>1));
+  assert.match(getReleaseNotes(markdown,'0.3.1').summary,/基准/);
+  assert.equal(getReleaseNotes(markdown,'0.3'),null);
+});
+
+test('发布计划在缺失当前版本或更新条目时中止',async context=>{
+  const root=await fixture(context),appRoot=path.join(root,'app'),targetVersion='8.7.6';
+  await write(appRoot,'package.json',JSON.stringify({...manifest,version:targetVersion}));
+  const plan=()=>payloadPlan({appRoot,runtime:root,dependency:root});
+  assert.throws(plan,/CHANGELOG\.md.*(?:ENOENT|无法读取)|ENOENT.*CHANGELOG\.md/);
+  const log=await write(root,'CHANGELOG.md','## [0.3.1]\n### 基线\n- 已有版本');
+  assert.throws(()=>assertVersionInChangelog(log,targetVersion),/缺少版本 8\.7\.6/);
+  assert.throws(plan,/缺少版本 8\.7\.6/);
+  await fs.writeFile(log,`## [${targetVersion}]\n仅有简介\n### 发布\n-   \n`);
+  assert.throws(()=>assertVersionInChangelog(log,targetVersion),/没有非空更新条目/);
+  assert.throws(plan,/没有非空更新条目/);
+});
+
+test('关于优先使用应用目录版本日志，仅在文件缺失时回退开发日志',async context=>{
+  const root=await fixture(context),appRoot=path.join(root,'app');
+  await fs.mkdir(appRoot);
+  await write(root,'CHANGELOG.md','## [0.3.2]\r\n### 更新\r\n- 开发态\r\n');
+  assert.deepEqual(readCurrentReleaseNotes(appRoot,'0.3.2').sections[0].items,['开发态']);
+  const packaged=await write(appRoot,'CHANGELOG.md','## [0.3.2] - 2026-12-02\n### 更新\n- 随包携带\n');
+  const notes=readCurrentReleaseNotes(appRoot,'0.3.2');
+  assert.equal(notes.date,'2026-12-02');
+  assert.deepEqual(notes.sections[0].items,['随包携带']);
+  await fs.writeFile(packaged,'## [0.3.1]\n### 基线\n- 旧版');
+  assert.equal(readCurrentReleaseNotes(appRoot,'0.3.2'),null);
+});
 
 function pe(machine){
   const buffer=Buffer.alloc(88);
@@ -57,7 +97,7 @@ test('工作台载荷 PE 核验拒绝 x86、ARM64、截断和越界的头部',as
   }
 });
 
-test('安装载荷全量核对允许清单、类型与原始字节，包括运行清单和 MIT 许可',async context=>{
+test('安装载荷全量核对允许清单、类型与原始字节，包括运行清单、许可和更新日志',async context=>{
   const root=await fixture(context),staging=path.join(root,'stage');
   const generated=packageContents({...manifest,productName:'Fixture'});
   assert.deepEqual(JSON.parse(generated),{
@@ -66,6 +106,8 @@ test('安装载荷全量核对允许清单、类型与原始字节，包括运�
   const entries=new Map([
     [`${product}.exe`,pe(0x8664)],
     ['resources/app/LICENSE','MIT License\n'],
+    ['resources/app/CHANGELOG.md',await fs.readFile(repositoryChangelog)],
+    ['resources/app/changelog.cjs',await fs.readFile(path.join(__dirname,'../changelog.cjs'))],
     ['resources/app/package.json',generated],
     ['resources/app/ui/build/format-code.js','render();'],
     ['resources/app/ui/build/geist.woff2',Buffer.from([0,1,2])],
@@ -79,6 +121,15 @@ test('安装载荷全量核对允许清单、类型与原始字节，包括运�
     plan.set(name,name.endsWith('/package.json')?{contents}:{source:await write(path.join(root,'allowed'),name,contents)});
   }
   assert.deepEqual((await verifyPayload(staging,plan)).files,[...entries.keys()].sort());
+  for(const name of ['resources/app/changelog.cjs','resources/app/CHANGELOG.md']){
+    const file=path.join(staging,name);
+    await fs.unlink(file);
+    await assert.rejects(verifyPayload(staging,plan),{message:`Missing or wrong package file type: ${name}`});
+    const changed=Buffer.from(entries.get(name));changed[0]^=1;
+    await fs.writeFile(file,changed);
+    await assert.rejects(verifyPayload(staging,plan),{message:`Package file content mismatch: ${name}`});
+    await fs.writeFile(file,entries.get(name));
+  }
   const license=path.join(staging,'resources/app/LICENSE');
   await fs.unlink(license);
   await assert.rejects(verifyPayload(staging,plan),/Missing.*LICENSE/);
