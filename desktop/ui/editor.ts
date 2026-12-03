@@ -1,5 +1,13 @@
+type TextureChangeApproval={
+  saved:boolean;
+  closeAfterWrite:(keys:string[])=>Promise<void>;
+};
 interface PixelEditorApi{
+  approveTextureChanges:(keys:string[])=>Promise<TextureChangeApproval|null>;
+  textureTargetOccupant:(from:string|null,to:string)=>string|undefined;
+  openProjectTexturePaths:()=>string[];
   rebindTexture:(oldKey:string,nextKey:string|null)=>Promise<void>;
+  rebindTextures:(changes:Array<{from:string;to:string|null}>)=>Promise<void>;
   showResourcesIfEmpty:(hasProject:boolean)=>void;
   openLocal:(file:LocalTexture)=>Promise<boolean>;
   hasStandalone:()=>boolean;
@@ -374,26 +382,24 @@ type LocalTexture={filePath:string;identity:string;srcUrl?:string;doc?:unknown;w
     const inp=el<HTMLInputElement>('ed-zoom-input');
     if(inp&&viewport&&document.activeElement!==inp)inp.value=formatZoom(viewport.zoom);
   }
-  function applyZoom(next:number,anchor?:{x:number;y:number;reference?:boolean}){
+  function applyZoom(next:number,anchor?:{x:number;y:number;reference?:boolean}|null){
     if(!viewport)return;
     const clamped=clampZoom(next);
-    if(clamped===viewport.zoom&&!anchor){syncZoomUI();return;}
+    const target=viewport,stage=target.stage.getBoundingClientRect();
+    if(anchor===undefined)anchor={x:stage.left+stage.width/2,y:stage.top+stage.height/2};
     if(anchor&&currentKey){
-      const cv=anchor.reference?viewport.referencePlane:viewport.plane;
-      const oldRect=cv.getBoundingClientRect();
-      const rx=(anchor.x-oldRect.left)/Math.max(1,oldRect.width);
-      const ry=(anchor.y-oldRect.top)/Math.max(1,oldRect.height);
-      viewport.zoom=clamped;
-      sizeCanvasPlanes(viewport,activeView());
-      const newRect=cv.getBoundingClientRect();
-      viewport.panX+=anchor.x-(newRect.left+rx*newRect.width);
-      viewport.panY+=anchor.y-(newRect.top+ry*newRect.height);
-      viewport.wrap.style.transform=`translate(${Math.round(viewport.panX)}px,${Math.round(viewport.panY)}px)`;
-      renderCanvas();
-    }else{
-      viewport.zoom=clamped;
-      renderCanvas();
-    }
+      const plane=anchor.reference?target.referencePlane:target.plane;
+      const before=plane.getBoundingClientRect();
+      target.zoom=clamped;sizeCanvasPlanes(target,activeView());
+      const delta=EditorCore.zoomAnchorOffset(anchor,before,plane.getBoundingClientRect());
+      target.panX+=delta.x;target.panY+=delta.y;
+      target.wrap.style.transform=`translate(${target.panX}px,${target.panY}px)`;
+    }else target.zoom=clamped;
+    const point=target.cursorPoint,canvas=target.plane.getBoundingClientRect();
+    target.inkInside=!!point&&!target.cursorReference&&point.x>=canvas.left&&point.x<canvas.right&&point.y>=canvas.top&&point.y<canvas.bottom;
+    target.hover=target.inkInside&&point?pointOf({clientX:point.x,clientY:point.y},target,activeView()):null;
+    if(point)target.moveCursor(point,target.cursorIcon);
+    renderCanvas();
     syncZoomUI();
     syncButtons();
   }
@@ -459,15 +465,19 @@ type LocalTexture={filePath:string;identity:string;srcUrl?:string;doc?:unknown;w
     });
   }
   function confirmUnsaved(msg:MessageRef={key:'dialog.unsaved.message'}):Promise<'save'|'discard'|'cancel'>{
-    return new Promise(resolve=>{
+    return EditorCore.queueDialogConfirmation(async()=>{
       const dlg=el<HTMLDialogElement>('unsaved-dialog');
+      dlg.returnValue='cancel';
       unsavedMessage=msg;el('unsaved-msg').textContent=window.i18n.tRef(msg);
-      const done=(ans:'save'|'discard'|'cancel')=>{unsavedMessage=undefined;if(dlg.open)dlg.close();resolve(ans);};
-      el('unsaved-save').onclick=()=>done('save');
-      el('unsaved-cancel').onclick=()=>done('cancel');
-      el('unsaved-discard').onclick=()=>done('discard');
-      dlg.oncancel=e=>{e.preventDefault();done('cancel');};
-      if(!dlg.open)dlg.showModal();
+      el('unsaved-save').onclick=()=>dlg.close('save');
+      el('unsaved-cancel').onclick=()=>dlg.close('cancel');
+      el('unsaved-discard').onclick=()=>dlg.close('discard');
+      try{
+        dlg.showModal();
+        el('unsaved-cancel').focus();
+        await new Promise<void>(resolve=>dlg.addEventListener('close',()=>resolve(),{once:true}));
+        return dlg.returnValue==='save'||dlg.returnValue==='discard'?dlg.returnValue:'cancel';
+      }finally{unsavedMessage=undefined;}
     });
   }
   function getActivePalette():string[]{
@@ -792,7 +802,7 @@ type LocalTexture={filePath:string;identity:string;srcUrl?:string;doc?:unknown;w
     if(tab.mode==='project')return saveProjectTab(tab);
     return saveRawTab(tab);
   }
-  async function canCloseDocument(t:TabState):Promise<boolean>{
+  async function canCloseDocument(t:TabState,report?:(decision:'save'|'discard')=>void):Promise<boolean>{
     const key=t.key;
     if(key===currentKey){finishFloating(true);saveCurrentTab();}
     const editing=()=>key===currentKey&&(gesture&&!EditorCore.isSelectionTool(tool)||floating);
@@ -802,15 +812,36 @@ type LocalTexture={filePath:string;identity:string;srcUrl?:string;doc?:unknown;w
       const ans=await confirmUnsaved({key:t.pendingExport&&!t.dirty?'dialog.unsaved.namedPendingExport':'dialog.unsaved.namedTexture',vars:{name:t.displayName??(key.split('/').pop()||key)}});
       const unchanged=()=>tabs.get(key)===t&&revision===t.revision&&!t.busy&&!editing();
       if(ans==='cancel'||!unchanged())return false;
-      if(ans==='discard')return true;
+      if(ans==='discard'){report?.(ans);return true;}
       try{
         if(!await saveForClose(t))return false;
         saveCurrentTab();
-        return unchanged()&&!EditorCore.needsDocumentSave(t);
+        if(!unchanged()||EditorCore.needsDocumentSave(t))return false;
+        report?.(ans);
+        return true;
       }catch(error){showError(error);}
       return false;
     }
     return true;
+  }
+  async function approveTextureChanges(keys:string[]):Promise<TextureChangeApproval|null>{
+    const documents=[...new Set(keys)].map(key=>tabs.get(key)).filter((tab):tab is TabState=>!!tab&&tab.source==='project');
+    const approved:Array<{document:TabState;key:string;revision:number;discard:boolean}>=[];
+    let saved=false;
+    for(const document of documents){
+      let discard=false;
+      if(!await canCloseDocument(document,decision=>{
+        if(decision==='save')saved=true;
+        else discard=true;
+      }))return null;
+      approved.push({document,key:document.key,revision:document.revision,discard});
+    }
+    if(approved.some(({document,key,revision})=>tabs.get(key)!==document||document.revision!==revision||document.busy))return null;
+    return {saved,async closeAfterWrite(keys){
+      for(const {document,key,revision,discard} of approved){
+        if((discard||keys.includes(key))&&tabs.get(key)===document&&document.revision===revision)await closeTab(key,true);
+      }
+    }};
   }
   function closeTab(key:string,force=false){
     const tab=tabs.get(key);
@@ -892,7 +923,8 @@ type LocalTexture={filePath:string;identity:string;srcUrl?:string;doc?:unknown;w
     const hover=viewport?.hover;
     const pos=hover?` · (${hover.x}, ${hover.y})`:'';
     const note=typeof statusNote==='function'?statusNote():statusNote;
-    el('ed-status').textContent=viewport?t('editor.status.summary',{width,height,zoom:formatZoom(viewport.zoom),position:pos,selection:selection?t('editor.status.selection',{width:selection.bbox.w,height:selection.bbox.h}):'',dirty:dirty?(tab?.documentDirty?t('editor.status.documentDirty'):t('editor.status.unsaved')):'',note:note?` · ${note}`:''}):note;
+    const status=el('ed-status');
+    status.title=status.textContent=viewport?t('editor.status.summary',{width,height,zoom:formatZoom(viewport.zoom),position:pos,selection:selection?t('editor.status.selection',{width:selection.bbox.w,height:selection.bbox.h}):'',dirty:dirty?(tab?.documentDirty?t('editor.status.documentDirty'):t('editor.status.unsaved')):'',note:note?` · ${note}`:''}):note;
     if(tab){tab.dirty=dirty;drawDock?.updateTab({id:tab.viewport.id,kind:'document'});}
   }
   function setColor(hex:string,syncHsv=true){
@@ -1598,7 +1630,7 @@ type LocalTexture={filePath:string;identity:string;srcUrl?:string;doc?:unknown;w
   function floodFill(sx:number,sy:number){
     if(viewport&&writable()&&commitCandidate(canvasCandidate(viewport,{x:sx,y:sy},null).candidate))refreshTimeline();
   }
-  function pointOf(event:PointerEvent,target:EditorCore.Viewport,state:{width:number;height:number;tileFlags:{x:boolean;y:boolean}},unwrapped=false){
+  function pointOf(event:Pick<PointerEvent,'clientX'|'clientY'>,target:EditorCore.Viewport,state:{width:number;height:number;tileFlags:{x:boolean;y:boolean}},unwrapped=false){
     const {width,height,tileFlags}=state,rect=target.plane.getBoundingClientRect();
     const cols=tileFlags.x?3:1;
     const rows=tileFlags.y?3:1;
@@ -1835,7 +1867,8 @@ type LocalTexture={filePath:string;identity:string;srcUrl?:string;doc?:unknown;w
     if(!viewport)return;
     viewport.panX=0;viewport.panY=0;
     viewport.wrap.style.transform='';
-    applyZoom(computeFitZoom(width,height));
+    viewport.stage.scrollTo(0,0);
+    applyZoom(computeFitZoom(width,height),null);
   }
   let openSpriteSizeDialog:()=>void,openCanvasSizeDialog:()=>void;
   function bindViewportBar(target:EditorCore.Viewport){
@@ -2805,7 +2838,11 @@ type LocalTexture={filePath:string;identity:string;srcUrl?:string;doc?:unknown;w
       if(!id)return;
       event.preventDefault();
       if(id.startsWith('tool.')){setTool(id.slice(5) as Tool);showToolDrawer(EditorCore.toolMetadata[tool].slot);return;}
-      if(id.startsWith('view.zoom')){applyZoom(2**(Number(id.slice(-1))-1));return;}
+      if(id.startsWith('view.zoom')){
+        const point=viewport?.cursorPoint;
+        applyZoom(2**(Number(id.slice(-1))-1),point?{...point,reference:viewport?.cursorReference&&compareMode==='side'}:undefined);
+        return;
+      }
       switch(id){
         case 'brush.dec':adjustBrush(-1);break;
         case 'brush.inc':adjustBrush(1);break;
@@ -3028,22 +3065,54 @@ type LocalTexture={filePath:string;identity:string;srcUrl?:string;doc?:unknown;w
     if(currentKey){renderLayers();renderFrames();}
     renderPaletteUI();
   });
+  function textureTargetOccupant(from:string|null,to:string){
+    if(to!==from&&tabs.has(to))return to;
+    const target=to.toLowerCase();
+    for(const key of tabs.keys())if(key!==from&&key.toLowerCase()===target)return key;
+  }
+  async function rebindTextures(changes:Array<{from:string;to:string|null}>){
+    const bindings=changes.flatMap(({from,to})=>{
+      const tab=tabs.get(from);
+      return tab&&from!==to?[{from,to,tab}]:[];
+    });
+    const relocating=new Set(bindings.map(({from})=>from)),targets=new Set<string>();
+    for(const {from,to} of bindings){
+      if(to===null)continue;
+      const occupant=textureTargetOccupant(from,to),identity=to.toLowerCase();
+      if((occupant&&!relocating.has(occupant))||targets.has(identity))throw new Error(t('resource.error.openTextureTarget',{path:to}));
+      targets.add(identity);
+    }
+    for(const {from,to,tab} of bindings){
+      if(to===null&&tabs.get(from)===tab)await closeTab(from,true);
+    }
+    const moves=bindings.filter((binding):binding is {from:string;to:string;tab:TabState}=>binding.to!==null&&tabs.get(binding.from)===binding.tab);
+    const moving=new Set(moves.map(({from})=>from));
+    for(const {from,to} of moves){
+      const occupant=textureTargetOccupant(from,to);
+      if(occupant&&!moving.has(occupant))throw new Error(t('resource.error.openTextureTarget',{path:to}));
+    }
+    const active=moves.find(move=>move.from===currentKey);
+    if(active){finishFloating(true);saveCurrentTab();}
+    for(const {from} of moves)tabs.delete(from);
+    for(const {to,tab} of moves){
+      tab.key=to;tabs.set(to,tab);
+      if(tab===active?.tab)continue;
+      tab.viewport.element('ed-title').textContent=tab.displayName??(to.split('/').pop()||to);
+      tab.viewport.element('ed-path').textContent=window.i18n.shortPath(to);
+    }
+    if(active){currentKey=active.to;activateTab(active.to,true);}
+    else if(moves.length)renderTabs();
+  }
   window.pixelEditor={
     open,openLocal,close,isOpen,activeKey,resetTabs,hasDirty,confirmCloseAll,setPageActive,setPalettes,
     hasStandalone:()=>Array.from(tabs.values()).some(tab=>tab.source!=='project'),
     setNewFileHandler:(fn:()=>void)=>{newFileHandler=fn;},
     getBgColor:()=>bgColor,
     showResourcesIfEmpty:hasProject=>{if(!tabs.size){bindEvents();drawDock?.activate(hasProject?'resources':'canvas');}},
-    async rebindTexture(oldKey,nextKey){
-      const tab=tabs.get(oldKey);if(!tab||nextKey===oldKey)return;
-      if(nextKey===null){await closeTab(oldKey,true);return;}
-      if(currentKey===oldKey){finishFloating(true);saveCurrentTab();currentKey=nextKey;}
-      tabs.delete(oldKey);tab.key=nextKey;tabs.set(nextKey,tab);
-      if(currentKey===nextKey)activateTab(nextKey,true);else{
-        tab.viewport.element('ed-title').textContent=nextKey.split('/').pop()||nextKey;
-        tab.viewport.element('ed-path').textContent=window.i18n.shortPath(nextKey);
-        renderTabs();
-      }
-    }
+    approveTextureChanges,
+    textureTargetOccupant,
+    openProjectTexturePaths:()=>[...EditorCore.projectDocuments(tabs).keys()],
+    rebindTexture:(from,to)=>rebindTextures([{from,to}]),
+    rebindTextures,
   };
 })();

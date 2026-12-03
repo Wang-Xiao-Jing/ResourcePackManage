@@ -11,9 +11,13 @@ methods.push('renameTexture','moveTexture','duplicateTexture','deleteTexture');
 methods.push('project:texture-project-list','project:texture-project-read','project:texture-project-save','project:texture-project-export');
 methods.push('resource:operate','resource:readText','resource:validateText','resource:writeText','resource:readAudio','resource:locate','resource:preview','resource:original');
 methods.push('resource:templateIndex','resource:pickDirectory','resource:directory','resource:sourcePreview','resource:sourceThumbnails','resource:importSource');
+methods.push('resource:templateSettings','resource:saveTabs','resource:pickTemplateSource','resource:removeTemplateSource','resource:prepareOfficialTemplate');
+methods.push('resource:importStatus','resource:planDirectory','resource:applyDirectory');
+methods.push('resource:selectDirectoryImages','resource:releaseDirectoryDraft');
 methods.push('mcLang:status','mcLang:update','mcLang:readTemplate','mcLang:open','mcLang:saveOverrides','mcLang:exportFull');
 methods.push('resource:sidecarImage');
 methods.push('version:rules','resource:thumbnails','resource:createTemplate','pack:getInfo','pack:saveInfo','pack:getCover','pack:saveCover','pack:pickCover','pack:deleteCover');
+methods.push('pack:listInfoSources','pack:previewInfoSource','pack:pickInfoSource');
 contextBridge.exposeInMainWorld('studio',{...Object.fromEntries(methods.map(method=>[method,(...args)=>ipcRenderer.invoke('workbench',method,...args)])),filePath:(file)=>webUtils.getPathForFile(file),openDroppedTexture:(file)=>{
   const filePath=webUtils.getPathForFile(file);
   return filePath?ipcRenderer.invoke('local-texture-drop',filePath):null;
@@ -21,4 +25,14 @@ contextBridge.exposeInMainWorld('studio',{...Object.fromEntries(methods.map(meth
   ipcRenderer.removeAllListeners('before-close');
   ipcRenderer.on('before-close',()=>cb());
   ipcRenderer.send('before-close-ready');
+},onBusinessConfirm:(callback,cancel)=>{
+  ipcRenderer.removeAllListeners('business-confirm');
+  ipcRenderer.removeAllListeners('business-confirm-cancel');
+  ipcRenderer.on('business-confirm',async(_event,request)=>{
+    let confirmed=false;
+    try{confirmed=await callback(request)===true;}
+    finally{ipcRenderer.send('business-confirm-result',{requestId:request.requestId,confirmed});}
+  });
+  ipcRenderer.on('business-confirm-cancel',()=>cancel());
+  ipcRenderer.send('business-confirm-ready');
 }});

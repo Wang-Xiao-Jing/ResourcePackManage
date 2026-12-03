@@ -5,12 +5,22 @@ const {join}=require('node:path');
 const vm=require('node:vm');
 const ts=require('typescript');
 const context=vm.createContext({Uint8Array,Uint8ClampedArray});
-for(const name of ['math','selection','ink','tools','blend','preview','transform','document-guard']){
+for(const name of ['math','selection','ink','tools','blend','preview','transform','document-guard','viewport']){
   const source=readFileSync(join(__dirname,'../ui/editor',`${name}.ts`),'utf8');
   vm.runInContext(ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText,context);
 }
 const core=context.EditorCore;
 const point=(x,y)=>({x,y});
+test('缩放后画布角落与中点在鼠标下对应相同像素',()=>{
+  const before={left:10.25,top:23.5,width:123,height:89};
+  for(const scale of [.2,1.75,8])for(const [x,y] of [[.001,.001],[.999,.999],[.21,.87],[.5,.5]]){
+    const mouse={x:before.left+x*before.width,y:before.top+y*before.height};
+    const after={left:105,top:-66,width:Math.max(1,Math.round(before.width*scale)),height:Math.max(1,Math.round(before.height*scale))};
+    const delta=core.zoomAnchorOffset(mouse,before,after);
+    assert.ok(Math.abs((mouse.x-after.left-delta.x)/after.width-x)<1e-12);
+    assert.ok(Math.abs((mouse.y-after.top-delta.y)/after.height-y)<1e-12);
+  }
+});
 test('多图层或多帧 PNG 关闭保存要求明确选择，取消后仍有未保存内容',async()=>{
   for(const doc of [{layers:[{},{}],frames:[{}]},{layers:[{}],frames:[{},{}]}]){
     for(const answer of ['cancel','ase','png']){
@@ -275,8 +285,8 @@ test('画布临时工具处理 Alt、抓手、缩放和 AltGr 优先级',()=>{
   assert.equal(core.effectiveTool('zoom',{alt:true,reference:true}),'eyedropper');
   assert.equal(core.effectiveTool('hand',{}),'hand');
 });
-function editorFunction(name,sandbox){
-  const source=ts.createSourceFile('editor.ts',readFileSync(join(__dirname,'../ui/editor.ts'),'utf8'),ts.ScriptTarget.Latest,true);
+function editorFunction(name,sandbox,file='editor.ts'){
+  const source=ts.createSourceFile(file,readFileSync(join(__dirname,'../ui',file),'utf8'),ts.ScriptTarget.Latest,true);
   let declaration;
   function visit(node){
     if(ts.isFunctionDeclaration(node)&&node.name?.text===name)declaration=node.getText(source);
@@ -286,6 +296,78 @@ function editorFunction(name,sandbox){
   assert.ok(declaration);
   return vm.runInNewContext(ts.transpileModule(`${declaration}\n${name}`,{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText,sandbox);
 }
+
+test('目录删除与覆盖在绘制文档拒绝关闭时停止写盘',async()=>{
+  const folder='assets/example/textures/selected',key=`${folder}/icon.png`,target='assets/example/textures/icon.png';
+  const view={root:'project',version:'1.21.3'};
+  for(const [operation,destination,blocked] of [['delete',null,key],['unpack',target,target],['addFile','pack.png','pack.png']]){
+    for(const state of [{dirty:true},{busy:true},{pendingExport:'pending'}]){
+      const tab={key:blocked,...state,revision:1};
+      const canClose=editorFunction('canCloseDocument',{
+        currentKey:'',tabs:new Map([[blocked,tab]]),el:()=>({open:false}),confirmingCloseAll:false,
+        EditorCore:core,confirmUnsaved:async()=>'cancel',
+      });
+      const guardCalls=[];
+      const directoryDraft={view,operation,plan:{groups:[],decisions:{overwrite:{groups:[key],originals:[key],destinations:destination?[destination]:[]}}}};
+      const process=editorFunction('processDirectoryPlan',{
+        directoryDraft,directorySubmitting:false,current:view,sourceContext:()=>view,directoryDialog:{open:true,querySelectorAll:()=>[]},
+        window:{pixelEditor:{approveTextureChanges:async(keys)=>{
+          if(!keys.includes(blocked))return true;
+          guardCalls.push(blocked);
+          return await canClose(tab)?{saved:false,closeAfterWrite:async()=>{}}:null;
+        }}},
+        request:()=>assert.fail('绘制文档拒绝关闭后仍尝试写入目录'),
+        text:(_element,error)=>assert.fail(error),
+      },'app.ts');
+      await process('overwrite');
+      assert.deepEqual(guardCalls,[blocked]);
+    }
+  }
+});
+
+test('批量重绑按原路径迁移绘制标签和资源选中项',async()=>{
+  const inner='assets/test/textures/x/x/z.png',outer='assets/test/textures/x/z.png',destination='assets/test/textures/z.png';
+  const changes=[{from:inner,to:outer},{from:outer,to:destination}];
+  for(const paths of [[inner],[inner,outer]]){
+    for(const currentKey of paths){
+      const makeTab=key=>({key,viewport:{element:()=>({})}});
+      const documents=paths.map(makeTab),tabs=new Map(documents.map(tab=>[tab.key,tab]));
+      const active=[];
+      const rebind=editorFunction('rebindTextures',{
+        tabs,currentKey,textureTargetOccupant:editorFunction('textureTargetOccupant',{tabs}),
+        finishFloating:()=>{},saveCurrentTab:()=>{},activateTab:key=>active.push(key),
+        renderTabs:()=>{},window:{i18n:{shortPath:key=>key}},
+      });
+      await rebind(changes);
+      assert.equal(tabs.get(outer),documents[0]);
+      assert.equal(documents[0].key,outer);
+      assert.equal(tabs.has(inner),false);
+      assert.equal(tabs.get(destination),documents[1]);
+      assert.deepEqual(active,[currentKey===inner?outer:destination]);
+    }
+  }
+  const browsers=[{kind:'pack',id:'inspected',state:{selected:inner}},{kind:'pack',id:'other',state:{selected:outer}}];
+  const reselect=editorFunction('reselectResourceEntriesBatch',{
+    resourceDock:{tabs:()=>browsers,save:()=>{}},inspectorBrowserId:'inspected',
+  },'app.ts');
+  assert.equal(reselect(new Map(changes.map(({from,to})=>[from,to]))),browsers[0]);
+  assert.deepEqual(browsers.map(browser=>browser.state.selected),[outer,destination]);
+});
+
+test('重绑拒绝覆盖目标草稿并保留两个像素标签',async()=>{
+  const from='assets/test/textures/item/a.png',to='assets/test/textures/item/b.png';
+  const target={key:to,dirty:true,pendingExport:{revision:1}},source={key:from};
+  const tabs=new Map([[from,source],[to,target]]);
+  const textureTargetOccupant=editorFunction('textureTargetOccupant',{tabs});
+  const rebind=editorFunction('rebindTextures',{tabs,textureTargetOccupant,t:key=>key});
+  assert.equal(textureTargetOccupant(from,to.toUpperCase()),to);
+  assert.equal(textureTargetOccupant(to,to),undefined);
+  await assert.rejects(rebind([{from,to}]),/openTextureTarget/);
+  assert.equal(tabs.get(from),source);
+  assert.equal(tabs.get(to),target);
+  assert(target.dirty);
+  assert.equal(target.pendingExport.revision,1);
+});
 
 test('画布停靠布局仅持久化占位和固定面板',()=>{
   const placeholder={id:'canvas',kind:'canvas'};

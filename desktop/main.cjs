@@ -33,9 +33,9 @@ if(!silentTest){
 }
 let _core;
 const core=new Proxy({},{get:(_,prop)=>(_core||(_core=require('./project.cjs')))[prop]});
-const {catalog,profiles,convertible,readClient}=require('./official.cjs');
+const {catalog,convertible,readClient,resolveCreationVersion,sourceReferenceVersion,compatibleVersion,resourcePackRelease}=require('./official.cjs');
 const official=catalog(cachePath(app.getPath('userData')),(...args)=>require('electron').net.fetch(...args));
-const {archiveSource,externalSources,resourceKind,previewBytes,templateKey,textLimit,mediaLimit,importLimit}=require('./resource-sources.cjs');
+const {archiveSource,directorySource,readDirectoryTemplate,resolveTemplateReaders,mixTemplateSources,externalSources,assertExternalDirectory,resourceKind,previewBytes,templateKey,textLimit,mediaLimit,importLimit}=require('./resource-sources.cjs');
 const resourceDirectories=externalSources(path.join(app.getPath('userData'),'external-resource-directories.json'));
 let mcLang;
 function getMcLang(){return mcLang??=require('./mc-lang.cjs').createMcLang(path.join(cachePath(app.getPath('userData')),'mc-lang'),official,(...args)=>require('electron').net.fetch(...args));}
@@ -48,6 +48,37 @@ const userPalettesDir=path.join(app.getPath('userData'),'palettes');
 let allowClose=false;
 let closeRequested=false;
 let closeListenerReady=false,rendererUnavailable=false;
+let confirmationReady=false,confirmationId=0;
+const pendingConfirmations=new Map();
+function cancelConfirmations(owner){
+  for(const [id,pending] of pendingConfirmations){
+    if(pending.owner!==owner)continue;
+    pendingConfirmations.delete(id);
+    pending.resolve(false);
+  }
+  if(confirmationReady&&!owner.isDestroyed()&&!owner.webContents.isDestroyed()){
+    owner.webContents.send('business-confirm-cancel');
+  }
+}
+async function confirmBusiness({title,message,detail,confirmLabel,danger=false}){
+  const owner=window;
+  if(closeRequested||allowClose||owner?.isDestroyed())return false;
+  if(!owner||!confirmationReady||rendererUnavailable||owner.webContents.isDestroyed()){
+    const options={type:'question',title,message,detail,buttons:[confirmLabel,t('dialog.cancel')],defaultId:1,cancelId:1,noLink:true};
+    const answer=await (owner?dialog.showMessageBox(owner,options):dialog.showMessageBox(options));
+    return answer.response===0&&!closeRequested&&!allowClose&&owner===window&&!owner?.isDestroyed();
+  }
+  const requestId=++confirmationId;
+  return new Promise(resolve=>{
+    pendingConfirmations.set(requestId,{owner,resolve});
+    try{
+      owner.webContents.send('business-confirm',{requestId,title,message:[message,detail].filter(Boolean).join('\n\n'),confirmLabel,danger});
+    }catch{
+      pendingConfirmations.delete(requestId);
+      resolve(false);
+    }
+  });
+}
 let window, tray=null, project, projectVersion, location, source, lastError;
 let trayIcon;
 let trayTipListener;
@@ -151,11 +182,10 @@ async function openDirectory(root){
   const importing=names.some(name=>name==='pack.mcmeta');
   const empty=names.length===0;
   const message=importing?t('main.dialog.importPack'):empty?t('main.dialog.createHere'):t('main.dialog.chooseEmpty');
-  const answer=await dialog.showMessageBox(window,{type:'question',title:t('openProject'),message,detail:root,buttons:[importing?t('importPack'):t('project.createAction'),t('dialog.cancel')],defaultId:1,cancelId:1,noLink:true});
-  if(answer.response!==0)return null;
+  if(!await confirmBusiness({title:t('openProject'),message,detail:root,confirmLabel:importing?t('importPack'):t('project.createAction')}))return null;
   const input=importing?await core.sourceInfo(root,'folder'):null;
   source=importing?{path:root,kind:'folder'}:null;location=empty?root:null;
-  return {draft:true,importing,name:path.basename(root),location,source:source?.path,description:typeof input?.description==='string'?input.description:JSON.stringify(input?.description)??'',format:input?.format};
+  return {draft:true,importing,name:path.basename(root),location,source:source?.path,description:typeof input?.description==='string'?input.description:JSON.stringify(input?.description)??'',format:input?.format,referenceVersion:importing?sourceReferenceVersion(root):undefined};
 }
 async function readImportFile(filePath,maxBytes){
   const handle=await fs.open(filePath,'r');
@@ -206,20 +236,60 @@ async function localTemplateArchive(root,version){
   }catch(error){if(error.code!=='ENOENT')throw error;}
   return null;
 }
+async function resourceTabSettings(root,version){
+  const settings=await core.readResourceTabConfig(root,version);
+  if(settings.migrated)return settings;
+  const imported=[],legacy=[],legacyDirectories=settings.legacyDirectoryMigrated?[]:await resourceDirectories.entries(root);
+  try{
+    const file=JSON.parse(await fs.readFile(templateLocation(root,version),'utf8'));
+    if(typeof file==='string'&&path.isAbsolute(file)){
+      const kind=path.extname(file).toLowerCase()==='.jar'?'jar':'zip';
+      const grant=await resourceDirectories.grant(root,file,kind,true);
+      const archive=await archiveSource(file).catch(()=>null);
+      imported.unshift({id:grant.id,kind,name:archive?.name??grant.name,path:grant.path});
+      legacy.push(grant.id);
+    }
+  }catch(error){if(error.code!=='ENOENT'&&!(error instanceof SyntaxError))throw error;}
+  const sources=imported.filter(source=>!settings.sources.some(item=>item.id===source.id));
+  return core.updateTemplateSources(root,version,{upsert:sources,legacy,legacyDirectories});
+}
+async function readTemplateSources(root,version,ids,settings){
+  settings??=await resourceTabSettings(root,version);
+  const valid=Array.isArray(ids)&&ids.length<=settings.sources.length+1&&ids.every(id=>id==='official'||settings.sources.some(source=>source.id===id));
+  if(!valid)throw localizedError('resource.templateInvalidConfig');
+  return resolveTemplateReaders(ids,async id=>{
+    if(id==='official')return official.templateAssets(version);
+    const description=settings.sources.find(item=>item.id===id);
+    if(!await resourceDirectories.permits(root,description))throw localizedError('resource.error.sourceGrant');
+    return description.kind==='directory'?directorySource(await assertExternalDirectory(root,description.path)):archiveSource(description.path);
+  },id=>settings.sources.find(item=>item.id===id)?.name??t('resource.templateOfficial'));
+}
 async function templateSource(root,version){
-  return official.templateAssets(version,await localTemplateArchive(root,version));
+  const config=await resourceTabSettings(root,version);
+  const ids=config.tabs?.find(tab=>tab.kind==='template'&&tab.mode==='missing')?.sourceIds??config.defaults[1].sourceIds;
+  const {ready}=await readTemplateSources(root,version,ids,config);
+  if(ready.length)return mixTemplateSources(ready);
+  return config.migrated?null:localTemplateArchive(root,version);
 }
 async function templateImage(root,version,key){
-  const local=await localTemplateArchive(root,version),localBytes=await local?.read(key,mediaLimit);
-  if(localBytes)return {bytes:localBytes,kind:'localTemplate'};
-  const source=await official.templateAssets(version,local);
+  const source=await templateSource(root,version);
   const bytes=await source?.read(key,mediaLimit);
-  return bytes?{bytes,kind:'template'}:null;
+  return bytes?{bytes,kind:source.sourceIds?.[key]==='official'?'template':'localTemplate'}:null;
 }
 async function sourceReader(root,version,source){
   if(source?.kind==='external')return (key,limit,optional)=>resourceDirectories.read(root,source.id,key,limit,optional);
   if(source?.kind==='template'){
-    const selected=await templateSource(root,version);
+    let selected;
+    if(source.id){
+      const settings=await resourceTabSettings(root,version);
+      const record=settings.sources.find(item=>item.id===source.id);
+      if(record?.kind==='directory'){
+        if(!await resourceDirectories.permits(root,record))throw localizedError('resource.error.sourceGrant');
+        const directory=await assertExternalDirectory(root,record.path);
+        return (key,limit)=>readDirectoryTemplate(directory,key,limit);
+      }
+      selected=(await readTemplateSources(root,version,[source.id],settings)).ready[0]?.source;
+    }else selected=await templateSource(root,version);
     if(!selected)throw localizedError('resource.error.templateUnavailable');
     return (key,limit)=>{
       if(!templateKey(key))throw localizedError('resource.error.sourcePath');
@@ -262,6 +332,69 @@ async function refreshLocale(snapshot){
   setRuntimeLocale(snapshot);
   if(tray){destroyTray();setupTray(trayIcon);}
   return localeSnapshot=snapshot;
+}
+const directoryPlans=new Map();
+const directoryImageSelections=new Map();
+const directoryImageExtensions=['png','jpg','jpeg','webp','bmp','gif'];
+function nativeDirectoryPng(image){
+  if(image.isEmpty())throw localizedError('resource.directoryImageInvalid');
+  const {width,height}=image.getSize();
+  core.checkDirectoryImageSize(width,height);
+  return image.toPNG();
+}
+async function convertDirectoryImage(bytes,extension){
+  if(extension==='png')return bytes;
+  if(extension==='bmp'||extension==='gif'){
+    const {decodeBmp,decodeGif,encodePng}=require('./tools/codec.cjs');
+    if(extension==='bmp'){
+      if(bytes.length<54)throw localizedError('resource.directoryImageInvalid');
+      const width=bytes.readInt32LE(18),height=Math.abs(bytes.readInt32LE(22)),depth=bytes.readUInt16LE(28),start=bytes.readUInt32LE(10);
+      core.checkDirectoryImageSize(width,height);
+      if(![24,32].includes(depth)||bytes.readUInt32LE(30)!==0||start<54||start+Math.ceil(width*depth/32)*4*height>bytes.length){
+        throw localizedError('resource.directoryImageInvalid');
+      }
+      const frame=decodeBmp(bytes);
+      return encodePng(width,height,frame.data);
+    }
+    const {frames:[frame]}=decodeGif(bytes,{firstFrameOnly:true,maxWidth:4096,maxHeight:4096});
+    if(!frame)throw localizedError('resource.directoryImageInvalid');
+    return encodePng(frame.width,frame.height,frame.data);
+  }
+  if(extension==='webp'){
+    if(bytes.length<25||bytes.toString('ascii',0,4)!=='RIFF'||bytes.toString('ascii',8,12)!=='WEBP'){
+      throw localizedError('resource.directoryImageInvalid');
+    }
+    const marker=bytes.toString('ascii',12,16);
+    if(marker==='VP8X'&&bytes.length>=30)core.checkDirectoryImageSize(bytes.readUIntLE(24,3)+1,bytes.readUIntLE(27,3)+1);
+    else if(marker==='VP8L'&&bytes[20]===0x2f){
+      const size=bytes.readUInt32LE(21);
+      core.checkDirectoryImageSize((size&0x3fff)+1,((size>>>14)&0x3fff)+1);
+    }else if(marker==='VP8 '&&bytes.length>=30&&bytes.readUIntBE(23,3)===0x9d012a){
+      core.checkDirectoryImageSize(bytes.readUInt16LE(26)&0x3fff,bytes.readUInt16LE(28)&0x3fff);
+    }else throw localizedError('resource.directoryImageInvalid');
+    const decoder=new BrowserWindow({show:false,webPreferences:{sandbox:true,contextIsolation:true,nodeIntegration:false}});
+    try{
+      await decoder.loadURL('about:blank');
+      const data=await decoder.webContents.executeJavaScript(`(async()=>{
+        const bytes=Uint8Array.from(atob(${JSON.stringify(bytes.toString('base64'))}),character=>character.charCodeAt(0));
+        const bitmap=await createImageBitmap(new Blob([bytes],{type:'image/webp'}));
+        try{
+          if(bitmap.width>4096||bitmap.height>4096)return null;
+          const canvas=new OffscreenCanvas(bitmap.width,bitmap.height);
+          canvas.getContext('2d').drawImage(bitmap,0,0);
+          const png=await canvas.convertToBlob({type:'image/png'});
+          return png.arrayBuffer();
+        }finally{bitmap.close();}
+      })()`);
+      if(!data)throw localizedError('resource.directoryImageSize');
+      return Buffer.from(data);
+    }finally{if(!decoder.isDestroyed())decoder.destroy();}
+  }
+  return nativeDirectoryPng(nativeImage.createFromBuffer(bytes));
+}
+function directoryRecord(store,ctx,id){
+  const record=store.get(id);
+  return record&&record.root===ctx?.root&&record.version===ctx?.version?record:null;
 }
 const actions={
   async 'project:texture-project-list'(){if(!project)throw localizedError('main.error.noProject');const root=project;return core.listTextureProjects(root,(await core.inspect(root)).version);},
@@ -391,10 +524,26 @@ const actions={
     return {...result,view};
   },
   toolCancel(jobId){return getTools().toolCancel(jobId);},
-  async migrate(){const result=await dialog.showMessageBox(window,{type:'question',message:t('main.dialog.migrate'),detail:t('main.dialog.migrateDetail'),buttons:[t('main.dialog.migrateAction'),t('dialog.cancel')],defaultId:1,cancelId:1});if(result.response!==0)return null;await core.migrate(project);return enter(project);},
+  async migrate(){const root=project;if(!await confirmBusiness({title:t('main.dialog.migrateAction'),message:t('main.dialog.migrate'),detail:t('main.dialog.migrateDetail'),confirmLabel:t('main.dialog.migrateAction')}))return null;if(project!==root)return null;await core.migrate(root);return enter(root);},
   async switchVersion(id){await core.switchVersion(project,id);return enter(project);},
-  async addVersion(id,mode){const root=project,current=await core.inspect(root);if(current.legacy||current.versionIds.includes(id))throw localizedError('project.error.versionUnavailable');let format=Object.hasOwn(profiles,id)?profiles[id]:undefined;if(!format&&!(await official.releases()).ids.includes(id))throw localizedError('main.error.chooseOfficial');let converted;if(mode==='convert'){if(!convertible.includes(current.version)||!convertible.includes(id))throw localizedError('main.error.noConversionRule');const from=readClient(await official.client(current.version),current.version),to=readClient(await official.client(id),id);await unchanged(root,current.version);converted=await getConversion().buildConversion(root,current.version,id,from,to);}else if(!format){format=readClient(await official.client(id),id).format;}await unchanged(root,current.version);await core.addVersion(root,id,format,converted);return enter(root);},
-  async verifyOutput(){const view=await core.inspect(project);if(view.legacy)throw localizedError('main.error.migrationRequired');const outDir=await core.resolveDir(project,'output');const result=await dialog.showOpenDialog(window,{title:t('main.dialog.pickVerified',{version:view.version}),defaultPath:path.join(project,outDir),properties:['openFile'],filters:[{name:t('main.dialog.packFilter'),extensions:['zip']}]});if(result.canceled)return null;const file=await fs.realpath(result.filePaths[0]);const question=await dialog.showMessageBox(window,{message:t('main.dialog.verifyOutput',{version:view.version}),detail:file,buttons:[t('main.dialog.recordQa'),t('dialog.cancel')],defaultId:1,cancelId:1});if(question.response!==0)return null;const sha256=require('node:crypto').createHash('sha256').update(await fs.readFile(file)).digest('hex');await core.log(project,view.version,t('main.log.manualQa'),{file,sha256});return file;},
+  async addVersion(id,mode){
+    const root=project,current=await core.inspect(root);
+    if(current.legacy||current.versionIds.includes(id))throw localizedError('project.error.versionUnavailable');
+    if(typeof id!=='string'||!/^\d+(?:\.\d+){1,3}$/.test(id))throw localizedError('main.error.chooseOfficial');
+    let format,converted;
+    if(mode==='convert'){
+      if(!convertible.includes(current.version)||!convertible.includes(id))throw localizedError('main.error.noConversionRule');
+      const from=readClient(await official.client(current.version),current.version),to=readClient(await official.client(id),id);
+      await unchanged(root,current.version);
+      converted=await getConversion().buildConversion(root,current.version,id,from,to);
+    }else{
+      ({format}=await resolveCreationVersion(id,{releaseCatalog:official}));
+    }
+    await unchanged(root,current.version);
+    await core.addVersion(root,id,format,converted);
+    return enter(root);
+  },
+  async verifyOutput(){const root=project,view=await core.inspect(root);if(view.legacy)throw localizedError('main.error.migrationRequired');const outDir=await core.resolveDir(root,'output');const result=await dialog.showOpenDialog(window,{title:t('main.dialog.pickVerified',{version:view.version}),defaultPath:path.join(root,outDir),properties:['openFile'],filters:[{name:t('main.dialog.packFilter'),extensions:['zip']}]});if(result.canceled)return null;const file=await fs.realpath(result.filePaths[0]);if(!await confirmBusiness({title:t('main.dialog.recordQa'),message:t('main.dialog.verifyOutput',{version:view.version}),detail:file,confirmLabel:t('main.dialog.recordQa')}))return null;await unchanged(root,view.version);const sha256=require('node:crypto').createHash('sha256').update(await fs.readFile(file)).digest('hex');await core.log(root,view.version,t('main.log.manualQa'),{file,sha256});return file;},
   async dashboard(){return {version:app.getVersion(),projects:await projects()};},
   'app:releaseNotes'(){return require('./changelog.cjs').readCurrentReleaseNotes(__dirname,app.getVersion());},
   async reopen(root){const item=(await projects()).find(entry=>entry.root===root);if(!item)throw localizedError('main.error.unregistered');return openDirectory(item.root);},
@@ -403,24 +552,67 @@ const actions={
   reset(){location=null;source=null;},
   closeProject(){project=null;projectVersion=null;},
   async location(){const value=await choose(t('main.dialog.finalDirectory'),true);if(value)location=value;return location;},
-  async source(kind){const value=await choose(t('main.dialog.pickImport'),kind==='folder',[{name:t('main.dialog.packFilter'),extensions:['zip']}]);if(!value)return null;const data=await core.sourceInfo(value,kind);source={path:value,kind};return {path:value,count:data.keys.length,format:data.format,description:typeof data.description==='string'?data.description:JSON.stringify(data.description)};},
-  async releases(){return {...await official.releases(true),convertible};},
+  async source(kind){const value=await choose(t('main.dialog.pickImport'),kind==='folder',[{name:t('main.dialog.packFilter'),extensions:['zip']}]);if(!value)return null;const data=await core.sourceInfo(value,kind);source={path:value,kind};return {path:value,count:data.keys.length,format:data.format,description:typeof data.description==='string'?data.description:JSON.stringify(data.description),referenceVersion:sourceReferenceVersion(value)};},
+  async releases(){const catalog=await official.releases(true);return {...catalog,projectIds:catalog.ids.filter(resourcePackRelease),convertible};},
   async download(id){await official.manage('normal',id);return id;},
   async downloads(){return official.status();},
   async downloadSource(config){return official.save(config);},
-  async downloadAction(action,id){if(action==='delete'){const answer=await dialog.showMessageBox(window,{message:t('main.dialog.deleteCache',{version:id}),detail:t('main.dialog.deleteCacheDetail'),buttons:[t('main.dialog.deleteCacheAction'),t('dialog.cancel')],defaultId:1,cancelId:1});if(answer.response!==0)return;}await official.manage(action,id);},
-  async officialTemplate(){const root=project,{version}=await core.inspect(root);const file=await official.client(version);await official.prepareTemplateAssets(version).catch(()=>{});return withTextureIdentity(root,version,async()=>{await core.template(root,file);await storeTemplate(root,version,null);return core.inspect(root);});},
+  async downloadAction(action,id){if(action==='delete'&&!await confirmBusiness({title:t('main.dialog.deleteCacheAction'),message:t('main.dialog.deleteCache',{version:id}),detail:t('main.dialog.deleteCacheDetail'),confirmLabel:t('main.dialog.deleteCacheAction'),danger:true}))return;await official.manage(action,id);},
+  async officialTemplate(){const root=project,{version}=await core.inspect(root);if(version===compatibleVersion)throw localizedError('project.compatibleImport');const file=await official.client(version);await official.prepareTemplateAssets(version).catch(()=>{});return withTextureIdentity(root,version,async()=>{await core.template(root,file);await storeTemplate(root,version,null);return core.inspect(root);});},
   async convert(target,mode){const root=project,{version,legacy}=await core.inspect(root);if(!convertible.includes(version)||!convertible.includes(target)||version===target)throw localizedError('main.error.noBasicConversion');const file=path.basename(root)+'-'+target+(mode==='overlay'?'-overlay':'')+'.zip';const saved=await dialog.showSaveDialog(window,{title:t('main.dialog.saveConversion'),defaultPath:legacy?file:path.join(root,await core.resolveDir(root,'output'),file),filters:[{name:t('main.dialog.packFilter'),extensions:['zip']}]});if(saved.canceled)return null;const from=readClient(await official.client(version),version),to=readClient(await official.client(target),target);await unchanged(root,version);const result=await getConversion().convert(root,version,target,from,to,saved.filePath,mode);if(!legacy&&mode!=='overlay')await core.log(root,version,t('main.log.saveConversion'),{target,...result});return result;},
-  async create(input){if(!location)throw localizedError('main.error.projectFolderRequired');if(input.importing&&!source)throw localizedError('main.error.importSourceRequired');const version=input.version;let format=Object.hasOwn(profiles,version)?profiles[version]:undefined;if(!format){if(!(await official.releases()).ids.includes(version))throw localizedError('main.error.notOfficial');if(!input.importing)format=readClient(await official.client(version),version).format;}await core.create({root:location,name:input.name.trim(),version,format,description:input.description,source:input.importing?source.path:null,kind:source?.kind});return enter(location);},
+  async create(input){
+    const root=location,importSource=input.importing?source:null;
+    if(!root)throw localizedError('main.error.projectFolderRequired');
+    if(input.importing&&!importSource)throw localizedError('main.error.importSourceRequired');
+    const {version,format}=await resolveCreationVersion(input.version,{importing:Boolean(importSource),releaseCatalog:official});
+    await core.create({root,name:input.name.trim(),version,format,description:input.description,source:importSource?.path,kind:importSource?.kind});
+    return {...await enter(root),compatibleImport:version===compatibleVersion};
+  },
   async refresh(){const root=project,view=await core.inspect(root);if(project===root)projectVersion=view.version;return view;},
   async scope(value){await core.configure(project,{scope:value});return core.inspect(project);},
   async createNamespace(ns){if(!project)throw localizedError('main.error.noProject');return core.createNamespace(project,ns);},
   async createTextureFolder(ns,relPath){if(!project)throw localizedError('main.error.noProject');return core.createTextureFolder(project,ns,relPath);},
   async template(){const root=project,version=projectVersion;const file=await choose(t('main.dialog.pickClient'),false,[{name:t('main.dialog.clientFilter'),extensions:['jar']}]);if(!file)return null;return withTextureIdentity(root,version,async()=>{await core.template(root,file);await storeTemplate(root,version,file);return core.inspect(root);});},
   async thumbnail(key){if(!key.startsWith('assets/')||!key.endsWith('.png'))throw localizedError('main.error.chooseTexture');return 'data:image/png;base64,'+(await core.readTexture(project,key)).toString('base64');},
-  async reference(key){if(!projectVersion||typeof key!=='string'||!key.endsWith('.png'))return null;const bytes=await official.readClientAsset(projectVersion,key);return bytes?'data:image/png;base64,'+bytes.toString('base64'):null;},
+  async reference(key){
+    const root=project,version=projectVersion;
+    if(!root||!version||typeof key!=='string'||!key.endsWith('.png'))return null;
+    const bytes=version===compatibleVersion?(await templateImage(root,version,key))?.bytes:await official.readClientAsset(version,key);
+    return bytes?'data:image/png;base64,'+bytes.toString('base64'):null;
+  },
   'resource:operate':(ctx,op,key,target,rev)=>withTextureIdentity(ctx?.root,ctx?.version,async root=>{await core.operateResource(root,ctx.version,op,key,target,rev);return core.inspect(root);}),
-  'resource:templateIndex':(ctx)=>withTextureIdentity(ctx?.root,ctx?.version,async root=>core.templateIndex(root,ctx.version,await templateSource(root,ctx.version))),
+  'resource:templateIndex':(ctx,tab)=>withTextureIdentity(ctx?.root,ctx?.version,async root=>{
+    if(!tab)return core.templateIndex(root,ctx.version,await templateSource(root,ctx.version));
+    const {ready,issues}=await readTemplateSources(root,ctx.version,tab.sourceIds);
+    const source=mixTemplateSources(ready);
+    return {...await core.templateIndex(root,ctx.version,source,tab.mode,true),available:ready.length>0,issues};
+  }),
+  'resource:templateSettings':(ctx,validate=true)=>withTextureIdentity(ctx?.root,ctx?.version,async root=>{
+    const settings=await resourceTabSettings(root,ctx.version);
+    const {issues}=validate?await readTemplateSources(root,ctx.version,['official',...settings.sources.map(source=>source.id)],settings):{issues:[]};
+    return {...settings,issues};
+  }),
+  'resource:saveTabs':(ctx,tabs)=>withTextureIdentity(ctx?.root,ctx?.version,root=>core.saveResourceTabs(root,ctx.version,tabs)),
+  'resource:pickTemplateSource':(ctx,kind,id)=>withTextureIdentity(ctx?.root,ctx?.version,async root=>{
+    const settings=await resourceTabSettings(root,ctx.version);
+    if(id&&!settings.sources.some(source=>source.id===id))throw localizedError('resource.templateInvalidConfig');
+    if(!['directory','archive'].includes(kind))throw localizedError('resource.templateInvalidConfig');
+    const picked=await choose(t('resource.templateSettings'),kind==='directory',[{name:t('resource.templateArchive'),extensions:['zip','jar']}]);
+    if(!picked)return null;
+    const type=kind==='directory'?'directory':path.extname(picked).toLowerCase()==='.jar'?'jar':'zip';
+    if(kind==='archive'&&!/\.(zip|jar)$/i.test(picked))throw localizedError('resource.templateInvalidConfig');
+    const source=type==='directory'?await directorySource(await assertExternalDirectory(root,picked)):await archiveSource(picked);
+    if(!source?.keys.length)throw localizedError('resource.error.templateEmpty');
+    const grant=await resourceDirectories.grant(root,picked,type);
+    const record={id:id??settings.sources.find(item=>item.kind===type&&item.path===grant.path)?.id??grant.id,kind:type,name:source.name,path:grant.path};
+    await withTextureIdentity(ctx.root,ctx.version,()=>core.updateTemplateSources(root,ctx.version,{upsert:[record]}));
+    return record;
+  }),
+  'resource:removeTemplateSource':(ctx,id)=>withTextureIdentity(ctx?.root,ctx?.version,root=>core.updateTemplateSources(root,ctx.version,{remove:[id]})),
+  'resource:prepareOfficialTemplate':(ctx)=>withTextureIdentity(ctx?.root,ctx?.version,async()=>{
+    if(ctx.version===compatibleVersion)throw localizedError('project.compatibleImport');
+    await official.client(ctx.version);await official.prepareTemplateAssets(ctx.version);
+  }),
   'resource:pickDirectory':async(ctx)=>{
     await withTextureIdentity(ctx?.root,ctx?.version,()=>{});
     const picked=await choose(t('resource.pickSourceDirectory'),true);
@@ -450,12 +642,86 @@ const actions={
     }
     return withTextureIdentity(ctx.root,ctx.version,()=>result);
   }),
-  'resource:importSource':(ctx,source,key,targetKey)=>withTextureIdentity(ctx?.root,ctx?.version,async root=>{
+  'resource:importStatus':(ctx,key,options)=>withTextureIdentity(ctx?.root,ctx?.version,root=>core.importSourceState(root,ctx.version,key,options)),
+  'resource:selectDirectoryImages':(ctx,mode)=>withTextureIdentity(ctx?.root,ctx?.version,async root=>{
+    const images=[];
+    if(mode==='imageLocal'){
+      const picked=await dialog.showOpenDialog(window,{title:t('resource.directoryPickImages'),properties:['openFile','multiSelections'],
+        filters:[{name:t('resource.directoryImageFilter'),extensions:directoryImageExtensions}]});
+      if(picked.canceled||!picked.filePaths.length)return null;
+      if(picked.filePaths.length>core.directoryImageLimit)throw localizedError('resource.directoryImageCountLimit',{count:core.directoryImageLimit});
+      let total=0;
+      for(const file of picked.filePaths){
+        const extension=path.extname(file).slice(1).toLowerCase();
+        const name=`${path.parse(file).name}.png`;
+        if(!directoryImageExtensions.includes(extension))throw localizedError('resource.directoryImageDecode',{name});
+        const original=await readImportFile(file,importLimit);
+        let bytes,size;
+        try{bytes=await convertDirectoryImage(original,extension);size=core.validateDirectoryImage(bytes);}
+        catch{throw localizedError('resource.directoryImageDecode',{name});}
+        total+=bytes.length;
+        if(total>importLimit)throw localizedError('resource.error.size',{limit:importLimit});
+        images.push({name,bytes,width:size.width,height:size.height});
+      }
+    }else if(mode==='imageClipboard'){
+      const image=clipboard.readImage();
+      if(image.isEmpty())return null;
+      const bytes=nativeDirectoryPng(image),{width,height}=core.validateDirectoryImage(bytes);
+      images.push({name:'clipboard.png',bytes,width,height});
+    }else throw localizedError('resource.error.type');
+    return withTextureIdentity(ctx.root,ctx.version,()=>{
+      const id=require('node:crypto').randomUUID();
+      if(directoryImageSelections.size>=4)directoryImageSelections.delete(directoryImageSelections.keys().next().value);
+      directoryImageSelections.set(id,{root,version:ctx.version,mode,images});
+      const thumbnail=mode==='imageClipboard'?resizeResourceThumbnail(images[0].bytes):null;
+      return {id,images:images.map(({name,width,height})=>({name,width,height})),
+        preview:thumbnail?`data:image/png;base64,${thumbnail.toString('base64')}`:null};
+    });
+  }),
+  'resource:releaseDirectoryDraft':(ctx,planId,selectionId)=>{
+    if(directoryRecord(directoryPlans,ctx,planId))directoryPlans.delete(planId);
+    if(directoryRecord(directoryImageSelections,ctx,selectionId))directoryImageSelections.delete(selectionId);
+  },
+  'resource:planDirectory':(ctx,input)=>withTextureIdentity(ctx?.root,ctx?.version,async root=>{
+    const {operation,folder,name,destination,fileMode,width,height,selectionId}=input??{};
+    const draft={operation,folder,name,destination,fileMode,width,height};
+    let bytes=null;
+    if(draft.operation==='addFile'&&draft.fileMode==='import'){
+      const selected=await choose(t('resource.directoryImportFile'),false);
+      if(!selected)return null;
+      bytes=await readImportFile(selected,importLimit);
+      draft.name||=path.basename(selected);
+    }else if(operation==='addFile'&&['imageLocal','imageClipboard'].includes(fileMode)){
+      const selected=directoryRecord(directoryImageSelections,ctx,selectionId);
+      if(!selected||selected.mode!==fileMode)throw localizedError('resource.directoryImageSelectionRequired');
+      draft.imageNames=selected.images.map(image=>selected.images.length===1&&name?name:image.name);
+      bytes=selected.images.map(image=>image.bytes);
+    }
+    const plan=await withTextureIdentity(ctx.root,ctx.version,()=>core.planDirectory(root,ctx.version,draft));
+    const id=require('node:crypto').randomUUID();
+    if(directoryPlans.size>=8)directoryPlans.delete(directoryPlans.keys().next().value);
+    directoryPlans.set(id,{root,version:ctx.version,draft,signature:plan.signature,bytes});
+    return {...plan,id,input:draft};
+  }),
+  'resource:applyDirectory':(ctx,id,decision)=>withTextureIdentity(ctx?.root,ctx?.version,root=>{
+    const plan=directoryPlans.get(id);
+    if(!plan||plan.root!==root||plan.version!==ctx.version)throw localizedError('project.contextChanged');
+    directoryPlans.delete(id);
+    return core.applyDirectory(root,ctx.version,plan.draft,plan.signature,decision,plan.bytes);
+  }),
+  'resource:importSource':(ctx,source,key,targetKey,options)=>withTextureIdentity(ctx?.root,ctx?.version,async root=>{
     if(typeof key!=='string'||typeof targetKey!=='string')throw localizedError('resource.error.sourcePath');
-    const read=await sourceReader(root,ctx.version,source),bytes=await read(key,importLimit);
+    const selected=source?.kind==='template'&&!source.id?await templateSource(root,ctx.version):null;
+    const sourceId=source?.id??selected?.sourceIds?.[key];
+    const record=source?.kind==='external'?(await resourceDirectories.entries(root)).find(item=>item.id===sourceId):
+      sourceId&&sourceId!=='official'?(await resourceTabSettings(root,ctx.version)).sources.find(item=>item.id===sourceId):null;
+    const sourceDirectory=record?.kind==='directory'?await assertExternalDirectory(root,record.path):undefined;
+    const read=selected?selected.read:await sourceReader(root,ctx.version,source);
+    const copySidecar=/\.png$/i.test(key)&&/\.png$/i.test(targetKey);
+    const {bytes,sidecar}=selected?.readWithSidecar&&copySidecar?await selected.readWithSidecar(key,importLimit):{
+      bytes:await read(key,importLimit),sidecar:copySidecar?await read(key+'.mcmeta',textLimit,true):null};
     if(!bytes)throw localizedError('project.error.missingResource',{path:key});
-    const sidecar=/\.png$/i.test(key)&&/\.png$/i.test(targetKey)?await read(key+'.mcmeta',textLimit,true):null;
-    return withTextureIdentity(ctx.root,ctx.version,()=>core.importSourceResource(root,ctx.version,targetKey,bytes,sidecar));
+    return withTextureIdentity(ctx.root,ctx.version,()=>core.importSourceResource(root,ctx.version,targetKey,bytes,/\.png$/i.test(targetKey)?sidecar:null,{...options,sourceDirectory}));
   }),
   'resource:readText':(ctx,key)=>withTextureIdentity(ctx?.root,ctx?.version,root=>core.readText(root,ctx.version,key)),
   'resource:sidecarImage':(ctx,key)=>withTextureIdentity(ctx?.root,ctx?.version,root=>core.sidecarImage(root,ctx.version,key,asset=>templateImage(root,ctx.version,asset))),
@@ -467,15 +733,39 @@ const actions={
   }),
   'resource:createTemplate':(ctx,kind,targetKey)=>withTextureIdentity(ctx?.root,ctx?.version,root=>core.createResourceTemplate(root,ctx.version,kind,targetKey)),
   'pack:getInfo':ctx=>withTextureIdentity(ctx?.root,ctx?.version,root=>core.readPackInfo(root,ctx.version)),
-  'pack:saveInfo':(ctx,payload,expectedRev)=>withTextureIdentity(ctx?.root,ctx?.version,async root=>{
-    const result=await core.savePackInfo(root,ctx.version,payload,expectedRev);
+  'pack:listInfoSources':ctx=>withTextureIdentity(ctx?.root,ctx?.version,async root=>{
+    const local=await core.packInfoSourceVersions(root);
+    const entries=(await projects()).filter(entry=>path.relative(root,entry.root)!=='');
+    const other=await Promise.all(entries.map(async entry=>{
+      try{return {...await core.packInfoSourceVersions(entry.root),root:entry.root};}catch{return null;}
+    }));
+    return [{...local,root,versions:local.versions.filter(version=>version!==ctx.version)},...other.filter(Boolean)];
+  }),
+  'pack:previewInfoSource':(ctx,sourceRoot,version)=>withTextureIdentity(ctx?.root,ctx?.version,async root=>{
+    const source=sourceRoot===root?root:(await projects()).find(entry=>entry.root===sourceRoot)?.root;
+    if(!source)throw localizedError('main.error.unregistered');
+    return core.previewPackInfoSource(source,version);
+  }),
+  'pack:pickInfoSource':(ctx,kind)=>withTextureIdentity(ctx?.root,ctx?.version,async()=>{
+    if(kind!=='zip'&&kind!=='folder')throw localizedError('resource.error.type');
+    const result=await dialog.showOpenDialog(window,{
+      title:t('packInfo.copyFromSource'),properties:[kind==='zip'?'openFile':'openDirectory'],
+      ...(kind==='zip'?{filters:[{name:'ZIP',extensions:['zip']}]}:{})
+    });
+    const selected=result.filePaths[0];
+    return result.canceled||!selected?null:core.previewExternalPackInfo(selected,kind);
+  }),
+  'pack:saveInfo':(ctx,payload,expectedRev,expectedManifest)=>withTextureIdentity(ctx?.root,ctx?.version,async root=>{
+    const result=await core.savePackInfo(root,ctx.version,payload,expectedRev,expectedManifest??null);
     if(payload?.name){
-      const entries=await projects(),key=path.resolve(root).toLowerCase();
-      await saveProjects(entries.map(item=>path.resolve(item.root).toLowerCase()===key?{...item,name:result.view.name}:item));
+      try{
+        const entries=await projects(),key=path.resolve(root).toLowerCase();
+        await saveProjects(entries.map(item=>path.resolve(item.root).toLowerCase()===key?{...item,name:result.view.name}:item));
+      }catch{return {...result,recentProjectsWarning:true};}
     }
     return result;
   }),
-  'pack:getCover':ctx=>withTextureIdentity(ctx?.root,ctx?.version,root=>core.readPackCover(root,ctx.version)),
+  'pack:getCover':(ctx,revision)=>withTextureIdentity(ctx?.root,ctx?.version,root=>core.readPackCover(root,ctx.version,revision)),
   'pack:saveCover':(ctx,dataUrl,resizeTo)=>withTextureIdentity(ctx?.root,ctx?.version,root=>core.savePackCover(root,ctx.version,dataUrl,resizeTo)),
   'pack:pickCover':async(ctx,resizeTo)=>{
     const picked=await dialog.showOpenDialog(window,{title:t('openProject'),properties:['openFile'],filters:[{name:'PNG',extensions:['png']}]});
@@ -510,12 +800,17 @@ const actions={
   async revealTexture(key){const file=await core.locateTexture(project,key);require('electron').shell.showItemInFolder(file);return file;},
   async revealPath(target){const err=await require('electron').shell.openPath(target);if(err)throw new Error(err);return target;},
   async removeRecord(root){const entries=await projects();const key=path.resolve(root).toLowerCase();await saveProjects(entries.filter(item=>path.resolve(item.root).toLowerCase()!==key));return projects();},
-  async dropSource(filePath){const stat=await fs.stat(filePath);const kind=stat.isDirectory()?'folder':filePath.toLowerCase().endsWith('.zip')?'zip':null;if(!kind)throw localizedError('main.error.unsupportedDrop');const data=await core.sourceInfo(filePath,kind);source={path:filePath,kind};return {path:filePath,format:data.format,keys:data.keys,rawDescription:data.description,count:data.keys.length,description:typeof data.description==='string'?data.description:JSON.stringify(data.description)};},
+  async dropSource(filePath){const stat=await fs.stat(filePath);const kind=stat.isDirectory()?'folder':filePath.toLowerCase().endsWith('.zip')?'zip':null;if(!kind)throw localizedError('main.error.unsupportedDrop');const data=await core.sourceInfo(filePath,kind);source={path:filePath,kind};return {path:filePath,format:data.format,keys:data.keys,rawDescription:data.description,count:data.keys.length,description:typeof data.description==='string'?data.description:JSON.stringify(data.description),referenceVersion:sourceReferenceVersion(filePath)};},
   async diagnose(){return core.diagnose(project);},
   async saveTexture(key,dataUrl,identity,version){const write=async(root,expectedVersion)=>{const match=/^data:image\/png;base64,([A-Za-z0-9+/=]+)$/.exec(String(dataUrl||''));if(!match)throw localizedError('main.error.pngData');await core.saveTexture(root,key,Buffer.from(match[1],'base64'),expectedVersion);return core.inspect(root);};if(identity!==undefined)return withTextureIdentity(identity,version,root=>write(root,version));if(!project)throw localizedError('main.error.noProject');return write(project);},
   async renameTexture(key,name){return textureOperation('rename',key,{name});},
   async moveTexture(key,namespace,directory){return textureOperation('move',key,{namespace,directory});},
-  async duplicateTexture(key){return textureOperation('copy',key);},
+  async duplicateTexture(key,reservedPaths,ctx){
+    return withTextureIdentity(ctx?.root,ctx?.version,async root=>{
+      const result=await core.operateTexture(root,key,'copy',{version:ctx.version,reservedPaths});
+      return {...result,view:await core.inspect(root)};
+    });
+  },
   async deleteTexture(key){return textureOperation('delete',key);},
   async readTextureMeta(key){if(!project)return null;try{const file=await core.locateTexture(project,key);return await fs.readFile(file+'.mcmeta','utf8');}catch{return null;}},
   async saveTextureMeta(key,metaText){if(!project)throw localizedError('main.error.noProject');const file=await core.locateTexture(project,key);if(metaText==null||!String(metaText).trim()){await fs.rm(file+'.mcmeta',{force:true});return true;}await fs.writeFile(file+'.mcmeta',String(metaText),'utf8');return true;},
@@ -540,9 +835,20 @@ ipcMain.on('before-close-ready',event=>{
   closeListenerReady=true;
   if(closeRequested)window.webContents.send('before-close');
 });
+ipcMain.on('business-confirm-ready',event=>{
+  if(window&&!window.isDestroyed()&&!rendererUnavailable&&event.senderFrame&&event.senderFrame===window.webContents.mainFrame)confirmationReady=true;
+});
+ipcMain.on('business-confirm-result',(event,result)=>{
+  if(!window||window.isDestroyed()||!event.senderFrame||event.senderFrame!==window.webContents.mainFrame||
+    !Number.isSafeInteger(result?.requestId)||typeof result.confirmed!=='boolean')return;
+  const pending=pendingConfirmations.get(result.requestId);
+  if(pending?.owner!==window)return;
+  pendingConfirmations.delete(result.requestId);
+  pending.resolve(result.confirmed);
+});
 ipcMain.handle('workbench',async(event,action,...args)=>{
   if(event.senderFrame!==window?.webContents.mainFrame||!Object.hasOwn(actions,action))throw localizedError('main.error.invalidAction');
-  try{return {ok:true,value:await actions[action](...args)};}catch(error){const failure=error.diagnostic||{step:action,path:project||location||'',code:error.code||"VALIDATION",message:error.message};lastError=t('main.diagnostic',{time:new Date().toISOString(),step:failure.step,path:failure.path,code:failure.code,message:failure.message});return {ok:false,error:lastError,code:failure.code,messageKey:error.messageKey,vars:error.vars};}
+  try{return {ok:true,value:await actions[action](...args)};}catch(error){const failure=error.diagnostic||{step:action,path:project||location||'',code:error.code||"VALIDATION",message:error.message};lastError=t('main.diagnostic',{time:new Date().toISOString(),step:failure.step,path:failure.path,code:failure.code,message:failure.message});return {ok:false,error:lastError,message:failure.message,code:failure.code,messageKey:error.messageKey,vars:error.vars};}
 });
 ipcMain.handle('local-texture-drop',async(event,file)=>{
   if(event.senderFrame!==window?.webContents.mainFrame)throw localizedError('main.error.invalidAction');
@@ -570,16 +876,21 @@ app.whenReady().then(async()=>{
   window.webContents.on('will-navigate',event=>event.preventDefault());
   window.webContents.on('did-start-navigation',details=>{
     if(!details.isMainFrame||details.isSameDocument)return;
+    confirmationReady=false;
+    cancelConfirmations(window);
     closeListenerReady=false;
     rendererUnavailable=false;
   });
   function rendererGone(){
+    confirmationReady=false;
+    cancelConfirmations(window);
     closeListenerReady=false;
     rendererUnavailable=true;
     if(closeRequested&&!window.isDestroyed())window.close();
   }
   window.webContents.on('render-process-gone',rendererGone);
   function requestClose(event){
+    cancelConfirmations(window);
     if(allowClose||skipCloseGuard||rendererUnavailable||window.isDestroyed()||window.webContents.isDestroyed())return;
     event.preventDefault();
     if(closeRequested)return;
@@ -589,7 +900,7 @@ app.whenReady().then(async()=>{
   }
   window.on('close',requestClose);
   app.on('before-quit',requestClose);
-  window.on('closed',()=>{closeRequested=false;closeListenerReady=false;app.removeListener('before-quit',requestClose);destroyTray();bootLog('window-closed');});
+  window.on('closed',()=>{confirmationReady=false;cancelConfirmations(window);closeRequested=false;closeListenerReady=false;app.removeListener('before-quit',requestClose);destroyTray();bootLog('window-closed');});
   window.loadFile(path.join(__dirname,'ui/index.html')).catch(error=>{bootLog('loadFile-err: '+error.message);rendererGone();if(!window.isDestroyed())dialog.showErrorBox(t('main.dialog.startupFailure'),error.message);});
 });
 app.on('window-all-closed',()=>{destroyTray();app.quit();});
