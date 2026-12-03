@@ -77,9 +77,9 @@
         <div class="draft-card">
           <h1 id="draft-title"></h1>
           <form>
-            <fieldset id="import-tools"><legend data-i18n="project.packSource">资源包来源</legend><div class="actions"><button type="button" id="source-zip" data-i18n="project.chooseZip">选择 ZIP</button><button type="button" id="source-folder" data-i18n="project.chooseSourceFolder">选择文件夹</button></div><p id="source-info" class="value"></p></fieldset>
+            <fieldset id="import-tools"><legend data-i18n="project.packSource">资源包来源</legend><div class="actions"><button type="button" id="source-zip" data-i18n="project.chooseZip">选择 ZIP</button><button type="button" id="source-folder" data-i18n="project.chooseSourceFolder">选择文件夹</button></div><p id="source-info" class="value"></p><small id="source-format-hint" class="muted-note" hidden></small></fieldset>
             <div class="fields"><label><span data-i18n="project.name">项目名称</span><input id="name" required></label><label><span data-i18n="project.referenceVersion">对照版本</span><button type="button" id="version" aria-haspopup="dialog" aria-expanded="false" aria-controls="release-picker"></button></label></div>
-            <div id="release-picker" role="dialog" aria-label="选择对照版本" hidden data-i18n-aria-label="project.chooseReferenceVersion"><input id="release-search" aria-label="搜索具体版本" placeholder="搜索具体版本" autocomplete="off" data-i18n-placeholder="project.searchRelease" data-i18n-aria-label="project.searchRelease"><div class="release-columns"><div id="families" aria-label="大版本" data-i18n-aria-label="project.versionFamilies"></div><div id="releases" aria-label="具体版本" data-i18n-aria-label="project.releases"></div></div></div>
+            <div id="release-picker" role="dialog" aria-label="选择版本" hidden data-i18n-aria-label="project.chooseReferenceVersion"><div id="release-modes" class="actions" hidden></div><input id="release-search" aria-label="搜索具体版本" placeholder="搜索具体版本" autocomplete="off" data-i18n-placeholder="project.searchRelease" data-i18n-aria-label="project.searchRelease"><div class="release-columns"><div id="families" aria-label="大版本" data-i18n-aria-label="project.versionFamilies"></div><div id="releases" aria-label="具体版本" data-i18n-aria-label="project.releases"></div></div><div id="release-actions" class="actions" hidden></div></div>
             <div class="actions"><button type="button" id="versions" data-i18n="project.refreshReleases">刷新正式版</button><button type="button" id="download" data-i18n="project.downloadClient">下载此版客户端</button><span id="catalog-status" class="value"></span></div>
             <label><span data-i18n="project.packDescription">资源包描述</span><input id="description"></label>
             <fieldset><legend data-i18n="project.finalPath">最终项目路径</legend><div class="actions"><button type="button" id="location" data-i18n="project.chooseEmptyFolder">选择空目录…</button><span id="target" class="value"></span></div></fieldset>
@@ -105,16 +105,14 @@
           </div>
           <div class="project-actions">
             <div id="variant-tools" class="inline-group">
-              <select id="current-version" aria-label="当前版本" data-i18n-aria-label="currentVersion"></select>
-              <details id="add-tools" class="popover-details"><summary class="btn-like" data-i18n="project.addVersionButton">+ 版本</summary><div class="popover-card"><label><span data-i18n="project.targetVersion">目标版本</span><button type="button" id="new-version" aria-haspopup="dialog" aria-expanded="false" data-i18n="project.selectVersionMenu">选择版本 ▾</button></label><div class="actions"><button id="blank-version" data-i18n="project.createBlankVersion">空白创建</button><button id="derived-version" data-i18n="project.deriveVersion">从当前版本转换</button></div></div></details>
+              <button type="button" id="current-version" aria-label="当前版本" data-i18n-aria-label="currentVersion"></button>
             </div>
             <button id="head-info-btn" type="button" class="btn-sm" data-icon="packInfo" data-i18n-title="packInfo.openHint"><span data-i18n="packInfo.shortBtn"></span></button>
             <button id="diagnose" type="button" class="btn-sm" data-icon="check" title="检查资源包" data-i18n-title="checkPack"><span data-i18n="project.diagnose">检查</span></button>
             <details id="project-more" class="popover-details">
               <summary class="btn-like icon-summary" title="模板与验收" aria-label="更多操作" data-i18n-title="project.templateAndQa" data-i18n-aria-label="project.moreActions" data-i18n="project.moreMenu">更多 ▾</summary>
               <div class="ui-menu menu-stack">
-                <button id="official-template" type="button" title="获取原版模板" data-i18n-title="getTemplate" data-i18n="getTemplate">获取原版模板</button>
-                <button id="template" type="button" title="选择本地原版模板 ZIP" data-i18n-title="project.localVanillaTemplate" data-i18n="project.selectTemplateZip">选择本地模板 ZIP</button>
+                <button id="template-settings" type="button" data-i18n="resource.templateSettings"></button>
                 <button id="verify-output" type="button" title="记录人工验收" data-i18n-title="verifyOutput" data-i18n="verifyOutput">记录人工验收</button>
                 <button id="close-project" type="button" data-i18n="project.close">关闭项目</button>
               </div>
@@ -129,7 +127,6 @@
               <button id="new-resource-btn" type="button" class="btn-sm" data-icon="plus" data-i18n-title="resource.newTemplateHint"><span data-i18n="resource.newTemplateBtn"></span></button>
               <button id="ns-add-btn" type="button" class="icon-btn sm" data-icon="plus" data-i18n-title="resource.newNamespace" data-i18n-aria-label="resource.newNamespace"></button>
               <button id="folder-add-btn" type="button" class="icon-btn sm" data-icon="folder" data-i18n-title="resource.newSubfolder" data-i18n-aria-label="resource.newSubfolder"></button>
-              <button id="resource-pick-directory" type="button" class="btn-sm" data-i18n="resource.browserExternal"></button>
             </div>
             <div class="toolbar-mid">
               <button id="save-scope" class="btn-sm" title="保存当前筛选范围" data-i18n-title="resource.saveCurrentScope" data-i18n="resource.saveScope">保存范围</button>
@@ -137,7 +134,7 @@
             </div>
             <div class="toolbar-right">
               <span class="toolbar-label" data-i18n="project.convert">转换</span>
-              <select id="convert-target" aria-label="转换目标版本" data-i18n-aria-label="project.conversionTarget"></select>
+              <button type="button" id="convert-target" aria-label="转换目标版本" data-i18n-aria-label="project.conversionTarget"></button>
               <select id="conversion-mode" data-i18n-aria-label="conversion.mode"><option value="direct" data-i18n="conversion.direct"></option><option value="overlay" data-i18n="conversion.overlay"></option></select>
               <button id="convert" class="btn-sm" data-i18n="project.basicConversion">基础转换</button>
             </div>
@@ -147,14 +144,16 @@
                 <div class="ed-row"><input id="tree-create-input" type="text" placeholder="名称 (小写字母/数字/下划线)" data-i18n-placeholder="resource.folderNameHint"></div>
                 <div class="ed-row"><button id="tree-create-ok" type="button" class="btn-sm primary" data-i18n="dialog.create">创建</button><button id="tree-create-cancel" type="button" class="btn-sm" data-i18n="dialog.cancel">取消</button></div>
           </div>
-          <div id="resource-browser-dock"></div>
-          <dialog id="resource-source-import" class="modern-modal sm-modal" aria-labelledby="resource-source-title">
+          <div id="manage-resource-mount" class="resource-browser-mount"><div id="resource-browser-dock"></div></div>
+          <dialog id="resource-source-import" class="wb-dialog" data-variant="form" aria-labelledby="resource-source-title">
             <form id="resource-source-form">
-              <div class="panel-head"><h2 id="resource-source-title" data-i18n="resource.browserImport"></h2></div>
-              <div class="modal-body-pad"><label class="stack-field"><span data-i18n="resource.targetKey"></span><input id="resource-source-target" type="text" spellcheck="false" required></label><p id="resource-source-status" role="status"></p></div>
-              <div class="size-dlg-actions">
+              <div class="dialog-head"><h2 id="resource-source-title" data-i18n="resource.browserImport"></h2><button type="button" data-dialog-cancel="resource-source-cancel" data-i18n="close"></button></div>
+              <div class="dialog-body"><label class="stack-field"><span data-i18n="resource.targetKey"></span><input id="resource-source-target" type="text" spellcheck="false" required></label><p id="resource-source-status" role="status"></p></div>
+              <div class="dialog-foot">
                 <button id="resource-source-cancel" type="button" data-i18n="dialog.cancel"></button>
                 <button id="resource-source-submit" type="submit" class="primary" data-i18n="dialog.confirm"></button>
+                <button id="resource-source-existing" type="button" data-i18n="resource.editExisting" hidden></button>
+                <button id="resource-source-overwrite" type="button" class="primary" data-i18n="resource.overwriteAndEdit" hidden></button>
               </div>
             </form>
           </dialog>
@@ -175,7 +174,7 @@
                   <button id="inspect-pixel" type="button" class="primary" data-icon="pencil"><span data-i18n="editInternal">内置像素编辑</span></button>
                   <button id="inspect-edit-mcmeta" type="button" hidden></button>
                   <button id="inspect-project-open" type="button" hidden data-i18n="resource.openProjectFile">打开项目文件</button><button id="inspect-raw-open" type="button" hidden data-i18n="resource.openOriginalImage">查看/编辑原始图片</button>
-                  <button id="inspect-draft-ref" type="button" class="primary" data-icon="copy" hidden><span data-i18n="resource.copyVanillaCreate">从原版复制创建</span></button>
+                  <button id="inspect-draft-ref" type="button" class="primary" data-icon="copy" hidden><span data-i18n="resource.copyAndEdit"></span></button>
                   <button id="inspect-draft-blank" type="button" data-icon="plus" hidden><span data-i18n="resource.blankCreate">创建空白贴图</span></button>
                   <button id="inspect-edit" type="button" data-icon="external"><span data-i18n="editExternal">默认程序编辑</span></button>
                   <button id="inspect-reveal" type="button" data-icon="folder"><span data-i18n="revealFile">打开所在位置</span></button>
@@ -189,7 +188,6 @@
         <div id="draw-workbench" hidden>
           <div class="wb-topbar">
             <div class="wb-actions">
-              <span id="ed-status"></span>
               <span id="ed-file-mode" hidden></span><button id="ed-mode-switch" type="button" class="btn-sm" hidden></button><button id="ed-project-retry" type="button" class="btn-sm" hidden data-i18n="editor.retryOriginalExport">重试导出原图</button>
               <div class="wb-action-group">
                 <button id="ed-undo" type="button" class="icon-btn sm" data-icon="undo" data-i18n-title="undo" title="撤销 (Ctrl+Z)"></button>
@@ -212,6 +210,7 @@
               <aside id="ed-preview" hidden aria-label="动画预览" data-i18n-aria-label="editor.animation.preview"><header><span id="ed-preview-handle" data-i18n="editor.animation.preview">动画预览</span><select id="ed-preview-scale" aria-label="预览倍率" data-i18n-aria-label="editor.animation.previewScale"><option value="1">1×</option><option value="2">2×</option><option value="4">4×</option></select><button id="ed-preview-close" type="button" aria-label="关闭预览" data-i18n-aria-label="editor.animation.closePreview">×</button></header><div><canvas id="ed-preview-canvas"></canvas></div></aside>
               <button id="ed-close" type="button" class="icon-btn sm" data-icon="close" data-i18n-title="close" title="返回资源管理"></button>
             </div>
+            <div id="ed-status"></div>
           </div>
 
           <div class="wb-main-split" id="draw-dock">
@@ -477,15 +476,7 @@
               </div>
             </section>
             <section class="wb-draw-module" id="wb-resources-panel">
-                <div class="wb-dock-tools" id="wb-dock-res-tools">
-                  <nav class="switch wb-res-switch"><button id="wb-res-present" type="button" aria-pressed="true" data-i18n="resource.present">已有</button><button id="wb-res-missing" type="button" aria-pressed="false" data-i18n="resource.missing">未绘制</button></nav>
-                  <input id="wb-res-filter" type="search" aria-label="筛选工作台贴图" placeholder="筛选贴图…" data-i18n-aria-label="resource.filter" data-i18n-placeholder="resource.filterPlaceholder">
-                </div>
-              <div id="wb-dock-res" class="wb-dock-pane">
-                <nav class="wb-res-nav" aria-label="贴图目录" data-i18n-aria-label="resource.directories"><label for="wb-res-namespace" data-i18n="resource.namespace">命名空间</label><select id="wb-res-namespace"></select><div id="wb-res-directory"></div></nav>
-                <div id="wb-resource-resizer" class="wb-resource-resizer" title="拖动调整目录栏宽度，双击复位" data-i18n-title="resource.resizeTreeHint"></div>
-                <div id="wb-res-list" class="wb-res-grid"></div>
-              </div>
+              <div id="draw-resource-mount" class="resource-browser-mount"></div>
             </section>
           </div>
         </div>
@@ -558,27 +549,24 @@
               <div id="mc-lang-empty" class="mclang-empty" hidden data-i18n="mcLang.emptyHint"></div>
             </div>
           </div>
-          <dialog id="mc-lang-new" class="modern-modal sm-modal" aria-labelledby="mc-lang-new-title">
+          <dialog id="mc-lang-new" class="wb-dialog" data-variant="form" aria-labelledby="mc-lang-new-title">
             <form id="mc-lang-new-form">
-              <div class="panel-head"><h3 id="mc-lang-new-title" data-i18n="mcLang.add"></h3></div>
-              <div class="modal-body-pad">
+              <div class="dialog-head"><h3 id="mc-lang-new-title" data-i18n="mcLang.add"></h3><button type="button" data-dialog-cancel="mc-lang-new-cancel" data-i18n="close"></button></div>
+              <div class="dialog-body">
                 <label class="stack-field"><span data-i18n="mcLang.key"></span><input id="mc-lang-new-key" required spellcheck="false" placeholder="item.example.custom"></label>
               </div>
-              <div class="size-dlg-actions">
+              <div class="dialog-foot">
                 <button type="button" id="mc-lang-new-cancel" data-i18n="dialog.cancel"></button>
                 <button type="submit" class="primary" data-i18n="mcLang.add"></button>
               </div>
             </form>
           </dialog>
-          <dialog id="mc-lang-edit" class="modern-modal" aria-labelledby="mc-lang-edit-title">
-            <div class="panel-head"><h3 id="mc-lang-edit-title" data-i18n="mcLang.editFull"></h3></div>
-            <div class="mclang-edit-body">
+          <dialog id="mc-lang-edit" class="wb-dialog" data-variant="work" aria-labelledby="mc-lang-edit-title">
+            <div class="dialog-head"><h3 id="mc-lang-edit-title" data-i18n="mcLang.editFull"></h3><button type="button" id="mc-lang-edit-close" data-i18n="close"></button></div>
+            <div class="dialog-body mclang-edit-body">
               <p id="mc-lang-edit-key" class="mclang-edit-key"></p>
               <div id="mc-lang-edit-format"></div>
               <textarea id="mc-lang-edit-value" data-i18n-aria-label="mcLang.translation" rows="6"></textarea>
-            </div>
-            <div class="size-dlg-actions">
-              <button type="button" id="mc-lang-edit-close" class="primary" data-i18n="close"></button>
             </div>
           </dialog>
         </section>
@@ -656,6 +644,7 @@
                   <div class="actions">
                     <button id="pi-raw-btn" type="button" class="btn-sm" data-icon="filePackMeta" data-i18n="packInfo.editRawMcmeta"></button>
                     <button id="pi-save-btn" type="button" class="primary btn-sm" data-icon="save" data-i18n="packInfo.saveBtn"></button>
+                    <button id="pi-copy-btn" type="button" class="btn-sm" data-i18n="packInfo.copyFromSource"></button>
                   </div>
                 </div>
                 <div class="pi-grid-2">
@@ -690,6 +679,14 @@
                   <strong data-i18n="packInfo.formatSection"></strong>
                   <button id="pi-reset-fmt-btn" type="button" class="btn-sm" data-i18n="packInfo.applyOfficialFormat"></button>
                 </div>
+                <fieldset class="pi-version-range">
+                  <legend data-i18n="packInfo.byGameVersions"></legend>
+                  <div class="pi-grid-2">
+                    <label class="stack-field"><span data-i18n="packInfo.minGameVersion"></span><button type="button" id="pi-min-game-version"></button></label>
+                    <label class="stack-field"><span data-i18n="packInfo.maxGameVersion"></span><button type="button" id="pi-max-game-version"></button></label>
+                  </div>
+                  <p id="pi-legacy-range-hint" class="muted-note" hidden data-i18n="packInfo.earlyFormatRange"></p>
+                </fieldset>
                 <div class="pi-grid-3">
                   <label class="stack-field">
                     <span data-i18n="packInfo.packFormatLabel"></span>
@@ -867,7 +864,7 @@
       </section>
 
       <div id="drop-overlay" hidden><div data-i18n="dropHint">松开以导入资源包 ZIP 或文件夹</div></div>
-      <section id="problem" hidden role="alertdialog" aria-labelledby="error-title" tabindex="-1"><h2 id="error-title" data-i18n="dialog.error.incomplete">操作未完成</h2><p id="error-summary"></p><pre id="reason" hidden></pre><div class="actions"><button id="copy" data-i18n="dialog.error.copyDiagnostics">复制诊断</button><button id="retry-location" hidden data-i18n="dialog.error.chooseLocationAgain">重新选择位置</button><button id="error-log" data-i18n="dialog.error.viewLogs">查看日志</button><button id="dismiss" data-i18n="compareOff">关闭</button></div></section>
+      <section id="problem" hidden role="alertdialog" aria-labelledby="error-title" aria-describedby="error-summary" tabindex="-1"><h2 id="error-title" class="dialog-choice-title" data-i18n="dialog.error.incomplete">操作未完成</h2><p id="error-summary" class="dialog-choice-message"></p><pre id="reason" hidden></pre><div class="dialog-choice-actions"><button id="copy" data-i18n="dialog.error.copyDiagnostics">复制诊断</button><button id="retry-location" hidden data-i18n="dialog.error.chooseLocationAgain">重新选择位置</button><button id="error-log" data-i18n="dialog.error.viewLogs">查看日志</button><button id="dismiss" data-i18n="close">关闭</button></div></section>
       <p id="notice" role="status"></p>
     </main>
 
@@ -881,7 +878,7 @@
   </div>
 </div>
 
-<dialog id="panel" aria-labelledby="panel-title"><div class="panel-head"><h2 id="panel-title"></h2><button id="panel-close" data-i18n="close">关闭</button></div><div id="panel-body"></div>
+<dialog id="panel" class="wb-dialog" data-variant="work" aria-labelledby="panel-title"><div class="dialog-head"><h2 id="panel-title"></h2><button id="panel-close" type="button" data-i18n="close">关闭</button></div><div class="dialog-body dialog-body--compact"><div id="panel-body"></div>
 <section id="about-release" aria-labelledby="about-release-title" hidden>
   <header class="about-release-heading"><h3 id="about-release-title" data-i18n="dialog.about.releaseTitle"></h3><span id="about-release-version" class="badge" hidden></span><time id="about-release-date" class="badge" hidden></time></header>
   <div id="about-release-notes" tabindex="0" role="region" aria-labelledby="about-release-title"></div>
@@ -891,14 +888,14 @@
 <section id="appearance"><h2 data-i18n="appearance">外观与语言</h2><label><span data-i18n="themeLabel">界面主题</span><div class="inline-row"><select id="settings-theme"><option value="system" data-i18n="themeSystem">跟随系统</option><option value="light" data-i18n="themeLight">浅色</option><option value="dark" data-i18n="themeDark">深色</option></select><button id="open-themes-dir" type="button" class="btn-sm" data-i18n="settings.openThemeFolder">打开主题目录</button></div></label><label><span data-i18n="languageLabel">界面语言</span><div class="inline-row"><select id="settings-locale"><option value="zh-CN" data-i18n="langZh">简体中文</option><option value="en-US">English</option></select><button id="open-locales-dir" type="button" class="btn-sm" data-i18n="openLocalesDir">打开语言目录</button></div></label>
 <details id="locale-download"><summary data-i18n="settings.locale.getMore">获取更多语言</summary><div><label><span data-i18n="settings.locale.primaryUrl">主源基址</span><input id="locale-primary" type="url" placeholder="HTTPS 地址" data-i18n-placeholder="settings.httpsAddress"></label><label><span data-i18n="settings.locale.mirrorUrls">镜像基址（每行一个）</span><textarea id="locale-mirrors" rows="2"></textarea></label><div class="inline-row"><button id="locale-source-save" type="button" data-i18n="settings.locale.saveSources">保存翻译源</button><button id="locale-check" type="button" data-i18n="settings.locale.checkList">检查语言列表</button></div><p id="locale-status" role="status" data-i18n="settings.locale.noSource">未配置翻译源</p><ul id="locale-catalog"></ul></div></details>
 <label><span data-i18n="settings.iconAssets">图标资源</span><div class="inline-row"><button id="open-icons-dir" type="button" class="btn-sm" data-i18n="settings.openIconFolder">打开图标目录</button></div></label><label id="motion-setting"><span data-i18n="motionLabel">界面动效</span><input type="checkbox" role="switch" id="motion"></label></section>
-<section id="clients" hidden><h2 data-i18n="versionManage">版本管理</h2><div class="actions"><button id="show-available" data-i18n="available">可下载</button><button id="show-cached" data-i18n="downloaded">已下载</button></div><div id="available-tools"><div class="client-filters"><input id="client-search" type="search" aria-label="搜索正式版" placeholder="搜索版本号" data-i18n-placeholder="searchVersion" data-i18n-aria-label="settings.searchReleases"><select id="client-family" aria-label="大版本" data-i18n-aria-label="project.versionFamilies"><option value="" data-i18n="allFamilies">全部大版本</option></select><button id="reload-clients" data-i18n="refresh">刷新</button></div><p id="client-catalog" role="status"></p></div><div id="available-list"></div><div id="cached-list" hidden></div></section>
+<section id="clients" hidden><h2 data-i18n="versionManage">版本管理</h2><div class="actions"><button id="show-available" data-i18n="available">可下载</button><button id="show-cached" data-i18n="downloaded">已下载</button></div><div id="available-tools"><div class="client-filters"><input id="client-search" type="search" aria-label="搜索正式版" placeholder="搜索版本号" data-i18n-placeholder="searchVersion" data-i18n-aria-label="settings.searchReleases"><button type="button" id="client-family" aria-label="大版本" data-i18n-aria-label="project.versionFamilies"></button><button id="reload-clients" data-i18n="refresh">刷新</button></div><p id="client-catalog" role="status"></p></div><div id="available-list"></div><div id="cached-list" hidden></div></section>
 <section id="download-settings" hidden><h2 data-i18n="downloadSource">下载源</h2><label><span data-i18n="settings.clientSource">客户端下载源</span><select id="download-source"><option value="&#23448;&#26041;" data-i18n="settings.officialSource">官方</option><option>BMCLAPI</option><option value="&#33258;&#23450;&#20041;" data-i18n="editor.mirror.custom">自定义</option></select></label><label id="custom-label" hidden><span data-i18n="settings.urlTemplate">HTTPS 地址模板</span><input id="custom-source" type="url" placeholder="https://example.org/{path}"></label><p id="source-hint" class="muted-hint" data-i18n="settings.sourceHint">切换下载源后立即生效；自定义地址在输入完成（回车或失焦）时自动保存。</p></section>
-</div></div><div id="job-list" hidden></div><p id="download-message" role="status"></p></dialog>
+</div></div><div id="job-list" hidden></div><p id="download-message" role="status"></p></div></dialog>
 
-<dialog id="compare-dialog" aria-labelledby="cmp-title">
-  <div class="cmp-head">
-    <div class="cmp-info"><h2 id="cmp-title" data-i18n="resource.enlargeComparison">放大对比</h2><small id="cmp-path"></small></div>
-    <div class="cmp-controls">
+<dialog id="compare-dialog" class="wb-dialog" data-variant="work" aria-labelledby="cmp-title">
+  <div class="dialog-head cmp-head">
+    <div class="dialog-head-main cmp-info"><h2 id="cmp-title" data-i18n="resource.enlargeComparison">放大对比</h2><small id="cmp-path"></small></div>
+    <div class="dialog-head-actions cmp-controls">
       <nav class="switch" aria-label="对比模式" data-i18n-aria-label="dialog.compare.mode">
         <button id="cmp-mode-side" type="button" aria-pressed="true" data-i18n="dialog.compare.sideBySide">并排对比</button>
         <button id="cmp-mode-overlay" type="button" aria-pressed="false" data-i18n="dialog.compare.overlay">叠加对比</button>
@@ -908,10 +905,10 @@
       <label id="cmp-alpha-wrap" class="inline-ctrl" hidden><span data-i18n="dialog.compare.opacity">透明度</span><input id="cmp-alpha" type="range" min="0" max="100" value="50"></label>
       <label id="cmp-split-wrap" class="inline-ctrl" hidden><span data-i18n="dialog.compare.split">分割</span><input id="cmp-split" type="range" min="0" max="100" value="50"></label>
       <button id="cmp-reset" type="button" class="icon-btn sm" data-icon="fit" title="重置视图" aria-label="重置视图" data-i18n-title="dialog.compare.resetView" data-i18n-aria-label="dialog.compare.resetView"></button>
-      <button id="cmp-close" type="button" class="icon-btn sm" data-icon="close" title="关闭" aria-label="关闭" data-i18n-title="compareOff" data-i18n-aria-label="compareOff"></button>
+      <button id="cmp-close" type="button" data-i18n="close">关闭</button>
     </div>
   </div>
-  <div id="cmp-stage" class="cmp-stage">
+  <div id="cmp-stage" class="dialog-body dialog-body--flush cmp-stage">
     <div id="cmp-side-view" class="cmp-side-view">
       <div class="cmp-pane"><div class="cmp-tag"><span data-i18n="currentTexture">当前贴图</span><span id="cmp-cur-size"></span></div><div class="cmp-viewport"><div class="cmp-scene"><img id="cmp-cur-image" alt="" draggable="false"></div></div></div>
       <div class="cmp-pane"><div class="cmp-tag"><span data-i18n="vanillaRef">原版参考</span><span id="cmp-ref-size"></span></div><div class="cmp-viewport"><div class="cmp-scene"><img id="cmp-ref-image" alt="" draggable="false"></div></div></div>
@@ -929,23 +926,21 @@
   </div>
 </dialog>
 
-<dialog id="unsaved-dialog" aria-labelledby="unsaved-title">
-  <div class="unsaved-box">
-    <h2 id="unsaved-title" data-i18n="dialog.unsaved.title">有未保存的更改</h2>
-    <p id="unsaved-msg" data-i18n="dialog.unsaved.message">当前贴图尚未保存，关闭前希望如何处理？</p>
-    <div class="unsaved-actions">
+<dialog id="unsaved-dialog" class="wb-dialog" data-variant="choice" aria-labelledby="unsaved-title" aria-describedby="unsaved-msg">
+    <h2 id="unsaved-title" class="dialog-choice-title" data-i18n="dialog.unsaved.title">有未保存的更改</h2>
+    <p id="unsaved-msg" class="dialog-choice-message" data-i18n="dialog.unsaved.message">当前贴图尚未保存，关闭前希望如何处理？</p>
+    <div class="dialog-choice-actions">
       <button id="unsaved-save" type="button" class="primary" data-i18n="dialog.unsaved.saveAndClose">保存并关闭</button>
       <button id="unsaved-cancel" type="button" data-i18n="dialog.unsaved.cancelClose">取消关闭</button>
-      <button id="unsaved-discard" type="button" class="danger-btn" data-i18n="dialog.unsaved.discard">不保存直接关闭</button>
+      <button id="unsaved-discard" type="button" class="danger" data-i18n="dialog.unsaved.discard">不保存直接关闭</button>
     </div>
-  </div>
 </dialog>
 
-<dialog id="local-flatten-dialog" class="modern-modal" aria-labelledby="local-flatten-title">
+<dialog id="local-flatten-dialog" class="wb-dialog" data-variant="choice" aria-labelledby="local-flatten-title" aria-describedby="local-flatten-hint">
   <form method="dialog">
-    <div class="panel-head"><h2 id="local-flatten-title" data-i18n="editor.local.saveFormatTitle"></h2></div>
-    <div class="modal-body-pad"><p data-i18n="editor.local.saveFormatHint"></p></div>
-    <div class="size-dlg-actions">
+    <h2 id="local-flatten-title" class="dialog-choice-title" data-i18n="editor.local.saveFormatTitle"></h2>
+    <p id="local-flatten-hint" class="dialog-choice-message" data-i18n="editor.local.saveFormatHint"></p>
+    <div class="dialog-choice-actions">
       <button value="ase" class="primary" data-i18n="editor.local.saveLayersAse"></button>
       <button value="png" data-i18n="editor.local.saveFramePng"></button>
       <button value="cancel" autofocus data-i18n="dialog.cancel"></button>
@@ -953,9 +948,20 @@
   </form>
 </dialog>
 
-<dialog id="sprite-size-dialog" aria-labelledby="ss-title">
-  <div class="size-dlg-box">
-    <div class="size-dlg-head"><h2 id="ss-title" data-i18n="keybind.size.sprite">精灵尺寸</h2><button id="ss-close" type="button" class="icon-btn sm" data-icon="close" aria-label="关闭" data-i18n-aria-label="compareOff"></button></div>
+<dialog id="wb-confirm-dialog" class="wb-dialog" data-variant="choice" aria-labelledby="wb-confirm-title" aria-describedby="wb-confirm-message">
+  <form method="dialog">
+    <h2 id="wb-confirm-title" class="dialog-choice-title"></h2>
+    <p id="wb-confirm-message" class="dialog-choice-message"></p>
+    <div class="dialog-choice-actions">
+      <button id="wb-confirm-cancel" value="cancel" autofocus data-i18n="dialog.cancel"></button>
+      <button id="wb-confirm-accept" value="confirm" class="primary"></button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="sprite-size-dialog" class="wb-dialog" data-variant="form" aria-labelledby="ss-title">
+  <div class="dialog-head"><h2 id="ss-title" data-i18n="keybind.size.sprite">精灵尺寸</h2><button id="ss-close" type="button" data-i18n="close"></button></div>
+  <div class="dialog-body">
     <div class="size-section">
       <div class="size-sec-title" data-i18n="dialog.sprite.pixels">像素</div>
       <div class="size-grid-2">
@@ -977,13 +983,13 @@
       <div class="size-sec-title" data-i18n="dialog.sprite.interpolation">插值</div>
       <label class="size-algo-row"><span data-i18n="dialog.sprite.algorithm">算法</span><select id="ss-algo"><option value="nearest" data-i18n="dialog.sprite.nearest">最邻近 (Nearest)</option><option value="bilinear" data-i18n="dialog.sprite.bilinear">双线性 (Bilinear)</option><option value="epx" data-i18n="dialog.sprite.epx">EPX (2× 像素平滑)</option><option value="eagle" data-i18n="dialog.sprite.eagle">EAGLE (2× 像素平滑)</option></select></label>
     </div>
-    <div class="size-dlg-actions"><button id="ss-ok" type="button" class="primary" data-i18n="dialog.ok">确定</button><button id="ss-cancel" type="button" data-i18n="dialog.cancel">取消</button></div>
   </div>
+  <div class="dialog-foot"><button id="ss-cancel" type="button" data-i18n="dialog.cancel">取消</button><button id="ss-ok" type="button" class="primary" data-i18n="dialog.ok">确定</button></div>
 </dialog>
 
-<dialog id="canvas-size-dialog" aria-labelledby="cs-title">
-  <div class="size-dlg-box">
-    <div class="size-dlg-head"><h2 id="cs-title" data-i18n="keybind.size.canvas">画布尺寸</h2><button id="cs-close" type="button" class="icon-btn sm" data-icon="close" aria-label="关闭" data-i18n-aria-label="compareOff"></button></div>
+<dialog id="canvas-size-dialog" class="wb-dialog" data-variant="form" aria-labelledby="cs-title">
+  <div class="dialog-head"><h2 id="cs-title" data-i18n="keybind.size.canvas">画布尺寸</h2><button id="cs-close" type="button" data-i18n="close"></button></div>
+  <div class="dialog-body">
     <div class="size-section">
       <div class="size-sec-title" data-i18n="dialog.canvas.size">尺寸</div>
       <div class="size-grid-2">
@@ -1014,37 +1020,38 @@
       </div>
     </div>
     <label class="ed-check size-trim-row"><input id="cs-trim" type="checkbox" checked><span data-i18n="dialog.canvas.trimOutside">修剪画布外的内容</span></label>
-    <div class="size-dlg-actions"><button id="cs-ok" type="button" class="primary" data-i18n="dialog.ok">确定</button><button id="cs-cancel" type="button" data-i18n="dialog.cancel">取消</button></div>
   </div>
+  <div class="dialog-foot"><button id="cs-cancel" type="button" data-i18n="dialog.cancel">取消</button><button id="cs-ok" type="button" class="primary" data-i18n="dialog.ok">确定</button></div>
 </dialog>
 
-<dialog id="ed-keybindings" aria-labelledby="ed-keybindings-title"><div class="panel-head"><h2 id="ed-keybindings-title" data-i18n="keybind.edit.keybindings">快捷键</h2><button id="ed-keybindings-close" type="button" data-i18n="compareOff">关闭</button></div><div id="ed-keybindings-list"></div><div id="ed-keybindings-status" role="status"></div><div class="size-dlg-actions"><button id="ed-keybindings-dir" type="button" data-i18n="editor.keybindings.openConfigFolder">打开配置目录</button><button id="ed-keybindings-reset" type="button" data-i18n="editor.keybindings.restoreDefaults">恢复默认</button><button id="ed-keybindings-save" type="button" class="primary" data-i18n="dialog.save">保存</button></div></dialog>
+<dialog id="ed-keybindings" class="wb-dialog" data-variant="work" aria-labelledby="ed-keybindings-title"><div class="dialog-head"><h2 id="ed-keybindings-title" data-i18n="keybind.edit.keybindings">快捷键</h2><button id="ed-keybindings-close" type="button" data-i18n="close">关闭</button></div><div id="ed-keybindings-list" class="dialog-body"></div><div id="ed-keybindings-status" role="status"></div><div class="dialog-foot"><button id="ed-keybindings-dir" type="button" data-i18n="editor.keybindings.openConfigFolder">打开配置目录</button><button id="ed-keybindings-reset" type="button" data-i18n="editor.keybindings.restoreDefaults">恢复默认</button><button id="ed-keybindings-save" type="button" class="primary" data-i18n="dialog.save">保存</button></div></dialog>
 <div id="texture-menu" class="ui-menu" role="menu" hidden></div>
-<dialog id="generic-operation" class="modern-modal sm-modal" aria-labelledby="generic-operation-title">
-  <div class="panel-head"><h2 id="generic-operation-title"></h2></div>
-  <div class="modal-body-pad">
+<dialog id="generic-operation" class="wb-dialog" data-variant="form" aria-labelledby="generic-operation-title">
+  <div class="dialog-head"><h2 id="generic-operation-title"></h2><button type="button" data-dialog-cancel="generic-operation-cancel" data-i18n="close"></button></div>
+  <div class="dialog-body">
     <p id="generic-operation-message" class="muted-note"></p>
     <label id="generic-target-row" class="stack-field"><span data-i18n="resource.targetKey"></span><input id="generic-target" type="text" spellcheck="false"></label>
     <p id="generic-operation-status" class="nt-err" role="status"></p>
   </div>
-  <div class="size-dlg-actions">
+  <div class="dialog-foot">
     <button id="generic-operation-cancel" type="button" data-i18n="dialog.cancel"></button>
     <button id="generic-operation-save" type="button" class="primary" data-i18n="dialog.confirm"></button>
   </div>
 </dialog>
 
-<dialog id="resource-text-editor" class="rich-code-modal" aria-labelledby="resource-text-title">
-  <div class="panel-head rce-head">
-    <div class="rce-title-wrap">
+<dialog id="resource-text-editor" class="wb-dialog" data-variant="work" aria-labelledby="resource-text-title">
+  <div class="dialog-head rce-head">
+    <div class="dialog-head-main rce-title-wrap">
       <span id="resource-text-icon" class="ui-ico" data-icon="fileText"></span>
       <h2 id="resource-text-title" data-i18n="resource.editText"></h2>
       <span id="resource-text-lang-badge" class="code-badge">JSON</span>
     </div>
-    <div class="rce-head-right">
+    <div class="dialog-head-actions rce-head-right">
       <button id="resource-text-fmt-toggle" type="button" class="btn-sm" aria-pressed="false" data-i18n-title="mcFmt.toggleToolbarHint"><span data-i18n="mcFmt.shortToggle"></span></button>
       <button id="resource-text-close" type="button" data-i18n="close"></button>
     </div>
   </div>
+  <div class="dialog-body dialog-body--flush rce-body">
   <div class="rce-subbar">
     <code id="resource-text-path" class="rce-path"></code>
     <div class="rce-subbar-right">
@@ -1113,7 +1120,8 @@
     </div>
   </div>
   </div>
-  <div class="rce-footer">
+  </div>
+  <div class="dialog-foot rce-footer">
     <p id="resource-text-status" class="rce-status" role="status"></p>
     <div class="actions">
       <button id="resource-text-format" type="button" data-i18n="resource.formatJson"></button>
@@ -1122,9 +1130,9 @@
   </div>
 </dialog>
 
-<dialog id="new-resource-dialog" class="modern-modal" aria-labelledby="nr-title">
-  <div class="panel-head"><h2 id="nr-title" data-i18n="resource.newTemplateTitle"></h2><button id="nr-close" type="button" data-i18n="close"></button></div>
-  <div class="size-dlg-body">
+<dialog id="new-resource-dialog" class="wb-dialog" data-variant="form" aria-labelledby="nr-title">
+  <div class="dialog-head"><h2 id="nr-title" data-i18n="resource.newTemplateTitle"></h2><button id="nr-close" type="button" data-i18n="close"></button></div>
+  <div class="dialog-body">
     <label class="stack-field">
       <span data-i18n="resource.templateKindLabel"></span>
       <select id="nr-kind">
@@ -1160,15 +1168,26 @@
     <div id="nr-preview" class="nt-preview">assets/minecraft/models/item/custom_item.json</div>
     <p id="nr-err" class="nt-err" hidden></p>
   </div>
-  <div class="size-dlg-actions">
+  <div class="dialog-foot">
     <button id="nr-cancel" type="button" data-i18n="dialog.cancel"></button>
     <button id="nr-ok" type="button" class="primary" data-i18n="dialog.create"></button>
   </div>
 </dialog>
-<dialog id="texture-operation"><form method="dialog"><h2 id="texture-operation-title"></h2><label id="texture-name-row"><span data-i18n="dialog.texture.filename">文件名</span><input id="texture-operation-name"></label><label id="texture-namespace-row"><span data-i18n="resource.namespace">命名空间</span><input id="texture-operation-namespace"></label><label id="texture-directory-row"><span data-i18n="dialog.texture.directory">目录</span><input id="texture-operation-directory"></label><p id="texture-operation-message"></p><div class="inline-row"><button value="cancel" data-i18n="dialog.cancel">取消</button><button value="confirm" class="primary" data-i18n="dialog.confirm">确认</button></div></form></dialog>
-<dialog id="new-texture-dialog" aria-labelledby="nt-title">
-  <div class="panel-head"><h2 id="nt-title" data-i18n="keybind.file.new">新建贴图</h2><button id="nt-close" type="button" data-i18n="compareOff">关闭</button></div>
-  <div class="size-dlg-body">
+<dialog id="texture-operation" class="wb-dialog" data-variant="form" aria-labelledby="texture-operation-title">
+  <form id="texture-operation-form">
+    <div class="dialog-head"><h2 id="texture-operation-title"></h2><button type="button" data-dialog-cancel="texture-operation-cancel" data-i18n="close"></button></div>
+    <div class="dialog-body">
+      <label id="texture-name-row" class="stack-field"><span data-i18n="dialog.texture.filename">文件名</span><input id="texture-operation-name"></label>
+      <label id="texture-namespace-row" class="stack-field"><span data-i18n="resource.namespace">命名空间</span><input id="texture-operation-namespace"></label>
+      <label id="texture-directory-row" class="stack-field"><span data-i18n="dialog.texture.directory">目录</span><input id="texture-operation-directory"></label>
+      <p id="texture-operation-message"></p>
+    </div>
+    <div class="dialog-foot"><button id="texture-operation-cancel" type="button" data-i18n="dialog.cancel">取消</button><button id="texture-operation-confirm" type="submit" class="primary" data-i18n="dialog.confirm">确认</button></div>
+  </form>
+</dialog>
+<dialog id="new-texture-dialog" class="wb-dialog" data-variant="form" aria-labelledby="nt-title">
+  <div class="dialog-head"><h2 id="nt-title" data-i18n="keybind.file.new">新建贴图</h2><button id="nt-close" type="button" data-i18n="close">关闭</button></div>
+  <div class="dialog-body">
     <div class="size-section nt-path">
       <div class="size-sec-title" data-i18n="dialog.texture.savePath">保存路径</div>
       <div class="size-row"><label><span data-i18n="resource.namespace">命名空间</span><input id="nt-ns" type="text" list="nt-ns-list" value="minecraft" placeholder="minecraft"></label><datalist id="nt-ns-list"></datalist></div>
@@ -1200,7 +1219,7 @@
     </div>
     <p id="nt-err" class="nt-err" hidden></p>
   </div>
-  <div class="size-dlg-actions"><button id="nt-cancel" type="button" data-i18n="dialog.cancel">取消</button><button id="nt-ok" type="button" class="primary" data-i18n="dialog.texture.createAndDraw">创建并开始绘制</button></div>
+  <div class="dialog-foot"><button id="nt-cancel" type="button" data-i18n="dialog.cancel">取消</button><button id="nt-ok" type="button" class="primary" data-i18n="dialog.texture.createAndDraw">创建并开始绘制</button></div>
 </dialog>
 <template id="ed-m1-options">
   <div class="ed-tool-options">
@@ -1244,6 +1263,90 @@
     </div>
   </div>
 </template>
+<dialog id="resource-directory-dialog" class="wb-dialog" data-variant="form" aria-labelledby="resource-directory-title">
+  <form id="resource-directory-form">
+    <div class="dialog-head"><h2 id="resource-directory-title"></h2><button type="button" data-dialog-cancel="resource-directory-cancel" data-i18n="close"></button></div>
+    <div class="dialog-body">
+      <p id="resource-directory-path"></p>
+      <label id="resource-directory-input-row" class="stack-field"><span id="resource-directory-input-label"></span><input id="resource-directory-input" spellcheck="false"></label>
+      <label id="resource-directory-mode-row" class="stack-field"><span data-i18n="resource.directoryFileSource"></span><select id="resource-directory-mode">
+        <option value="blank" data-i18n="resource.directoryEmptyFile"></option>
+        <option value="import" data-i18n="resource.directoryImportFile"></option>
+        <option value="imageBlank" data-i18n="resource.directoryBlankImage"></option>
+        <option value="imageLocal" data-i18n="resource.directoryLocalImages"></option>
+        <option value="imageClipboard" data-i18n="resource.directoryClipboardImage"></option>
+      </select></label>
+      <div id="resource-directory-image-size" class="directory-image-controls" hidden>
+        <label class="stack-field"><span data-i18n="resource.directoryImagePreset"></span><select id="resource-directory-image-preset">
+          <option value="16">16 × 16</option><option value="32">32 × 32</option><option value="64">64 × 64</option><option value="128">128 × 128</option>
+          <option value="custom" data-i18n="resource.directoryImageCustom"></option>
+        </select></label>
+        <label class="stack-field"><span data-i18n="resource.directoryImageWidth"></span><input id="resource-directory-width" type="number" min="1" max="4096" step="1" value="16"></label>
+        <label class="stack-field"><span data-i18n="resource.directoryImageHeight"></span><input id="resource-directory-height" type="number" min="1" max="4096" step="1" value="16"></label>
+        <label class="directory-image-open"><input id="resource-directory-open-image" type="checkbox"><span data-i18n="resource.directoryOpenImage"></span></label>
+      </div>
+      <button id="resource-directory-pick-images" type="button" data-i18n="resource.directoryPickImages" hidden></button>
+      <button id="resource-directory-read-clipboard" type="button" data-i18n="resource.directoryRereadClipboard" hidden></button>
+      <div id="resource-directory-image-selection" hidden>
+        <img id="resource-directory-image-thumbnail" alt="" hidden>
+        <p id="resource-directory-image-summary" role="status"></p>
+        <ul id="resource-directory-image-list" class="directory-plan-list" hidden></ul>
+      </div>
+      <p id="resource-directory-status" role="status"></p>
+      <ul id="resource-directory-preview" class="directory-plan-list" hidden></ul>
+    </div>
+    <div class="dialog-foot">
+      <button id="resource-directory-cancel" type="button" data-i18n="dialog.cancel"></button>
+      <button id="resource-directory-plan" type="submit" class="primary" data-i18n="resource.directoryPreview"></button>
+      <button id="resource-directory-skip" type="button" data-i18n="resource.directorySkip" hidden></button>
+      <button id="resource-directory-overwrite" type="button" class="primary" data-i18n="resource.directoryOverwrite" hidden></button>
+    </div>
+  </form>
+</dialog>
+<dialog id="template-settings-dialog" class="wb-dialog" data-variant="form" aria-labelledby="template-settings-title">
+  <div class="dialog-head"><h2 id="template-settings-title" data-i18n="resource.templateSettings"></h2><button type="button" id="template-settings-close" data-dialog-cancel="template-settings-cancel" data-i18n="close">关闭</button></div>
+  <div class="dialog-body">
+    <label class="stack-field"><span data-i18n="resource.templateMode"></span><select id="template-settings-mode">
+      <option value="missing" data-i18n="resource.browserTemplate"></option>
+      <option value="full" data-i18n="resource.browserTemplateFull"></option>
+    </select></label>
+    <section class="template-sources-section" aria-labelledby="template-sources-heading">
+      <div class="dialog-section-head">
+        <h3 id="template-sources-heading" data-i18n="resource.templateSources"></h3>
+        <div class="actions">
+          <button type="button" id="template-add-directory" data-i18n="resource.templateDirectory"></button>
+          <button type="button" id="template-add-archive" data-i18n="resource.templateArchive"></button>
+        </div>
+      </div>
+      <p class="muted-note" data-i18n="resource.templateSourcesHint"></p>
+      <div id="template-settings-sources"></div>
+    </section>
+    <p id="template-settings-status" role="status"></p>
+  </div>
+  <div class="dialog-foot">
+    <form method="dialog"><button id="template-settings-cancel" value="cancel" data-i18n="dialog.cancel"></button></form>
+    <button type="button" id="template-settings-save" class="primary" data-i18n="dialog.save"></button>
+  </div>
+</dialog>
+<dialog id="pi-copy-dialog" class="wb-dialog" data-variant="form" aria-labelledby="pi-copy-title">
+  <div class="dialog-head"><h2 id="pi-copy-title" data-i18n="packInfo.copyFromSource"></h2><button type="button" data-dialog-cancel="pi-copy-cancel" data-i18n="close"></button></div>
+  <div class="dialog-body">
+    <div class="pi-grid-2">
+      <label class="stack-field"><span data-i18n="packInfo.copyProject"></span><select id="pi-copy-project"></select></label>
+      <label class="stack-field"><span data-i18n="currentVersion"></span><select id="pi-copy-version"></select></label>
+    </div>
+    <div class="actions">
+      <button type="button" id="pi-copy-zip" data-i18n="packInfo.copyZip"></button>
+      <button type="button" id="pi-copy-folder" data-i18n="packInfo.copyFolder"></button>
+    </div>
+    <p id="pi-copy-status" role="status"></p>
+    <div id="pi-copy-fields"></div>
+  </div>
+  <div class="dialog-foot">
+    <form method="dialog"><button id="pi-copy-cancel" value="cancel" data-i18n="dialog.cancel"></button></form>
+    <button type="button" id="pi-copy-apply" class="primary" data-i18n="packInfo.copyApply" disabled></button>
+  </div>
+</dialog>
 <script src="build/resize-handle.js"></script><script src="build/path-breadcrumb.js"></script><script src="build/directory-controls.js"></script>
 <script src="build/shared-controls.js"></script><script src="build/dock.js"></script><script src="build/page-layouts.js"></script><script src="build/resource-browser.js"></script>
 <script src="build/mcmeta-timeline.js"></script><script src="build/mcmeta-preview.js"></script><script src="build/mcmeta-workspace.js"></script>

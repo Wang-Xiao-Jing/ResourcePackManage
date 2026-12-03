@@ -54,7 +54,7 @@ async function main(){
     await click('theme');await page.locator('#theme-menu button:has-text("深色")').click();
     await page.locator('#draw-dock [data-dock-add^="doc-"]').click();await page.locator('#new-texture-dialog[open]').waitFor();
     const layout=await page.locator('#new-texture-dialog').evaluate(dialog=>({
-      padding:parseFloat(getComputedStyle(dialog.querySelector('.size-dlg-body')).paddingLeft),
+      padding:parseFloat(getComputedStyle(dialog.querySelector('#new-texture-dialog .dialog-body')).paddingLeft),
       fields:['nt-ns','nt-dir','nt-name'].map(id=>{const {left,right}=document.getElementById(id).getBoundingClientRect();return [left,right];})
     }));
     assert.ok(layout.padding>0);assert.ok(layout.fields.every(([left,right])=>Math.abs(left-layout.fields[0][0])<1&&Math.abs(right-layout.fields[0][1])<1));
