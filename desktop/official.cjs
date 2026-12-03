@@ -8,6 +8,35 @@ const {archiveSource,templateKey}=require('./resource-sources.cjs');
 
 const manifestUrl = 'https://piston-meta.mojang.com/mc/game/version_manifest_v2.json';
 const {profiles}=require('./version-rules.cjs');
+const compatibleVersion='compatible';
+const baseRelease=id=>typeof id==='string'?/^(\d+(?:\.\d+){1,3})(?=$|[-_+ ])/u.exec(id)?.[1]:undefined;
+function resourcePackRelease(id){
+  const normalized=baseRelease(id);
+  if(!normalized||normalized!==id)return false;
+  const [major,minor,patch=0]=normalized.split('.').map(Number);
+  return major>1||major===1&&(minor>6||minor===6&&patch>=1);
+}
+function sourceReferenceVersion(sourcePath){
+  const match=/(?:^|[\\/])versions[\\/]([^\\/]+)[\\/]resourcepacks(?:[\\/]|$)/i.exec(sourcePath);
+  const version=baseRelease(match?.[1]);
+  return resourcePackRelease(version)?version:undefined;
+}
+async function resolveCreationVersion(input,{importing=false,releaseCatalog}){
+  if(typeof input!=='string'||/[<>:"/\\|?*\x00-\x1f]/.test(input)||/[. ]$/.test(input)||/^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(input))throw localizedError('official.error.invalidVersion');
+  const version=baseRelease(input);
+  if(version&&!resourcePackRelease(version))throw localizedError('official.error.beforeResourcePacks');
+  if(version&&Object.hasOwn(profiles,version))return {version,format:profiles[version]};
+  if(version){
+    let releases;
+    try{releases=await releaseCatalog.releases();}catch(error){if(!importing)throw error;}
+    if(releases?.ids.includes(version)){
+      const format=importing?undefined:readClient(await releaseCatalog.client(version),version).format;
+      return {version,format};
+    }
+  }
+  if(importing)return {version:compatibleVersion,format:undefined};
+  throw localizedError('official.error.invalidVersion');
+}
 const convertible = ['1.12.2','1.16.5','1.18.2','1.19.4','1.20.1','1.20.2','1.20.4','1.21.1','1.21.2','1.21.3','1.21.4','1.21.9','1.21.11','26.1.2','26.2','26.3'];
 function packFields(format) {
   if (Array.isArray(format) && format.length===2 && format.every(value=>Number.isInteger(value)&&value>=0)) return {min_format:format,max_format:format};
@@ -129,14 +158,15 @@ function catalog(directory,fetcher) {
     return bytes;
   }
   async function templateAssets(id,localArchive){
+    if(id===compatibleVersion)return localArchive??null;
     await ready;checkId(id);
-    const jar=localArchive??(hashes.has(id)?await archiveSource(path.join(directory,id+'.jar')):null);
+    const jar=hashes.has(id)?await archiveSource(path.join(directory,id+'.jar')):null;
     const assets=await templateAssetIndex(id);
-    if(!jar&&!assets)return null;
-    const keys=[...new Set([...(jar?.keys??[]),...(assets?.keys()??[])])];
+    if(!localArchive&&!jar&&!assets)return null;
+    const keys=[...new Set([...(localArchive?.keys??[]),...(jar?.keys??[]),...(assets?.keys()??[])])];
     return {keys,async read(key,limit){
       if(!templateKey(key))return null;
-      const bundled=await jar?.read(key,limit);
+      const bundled=await localArchive?.read(key,limit)??await jar?.read(key,limit);
       return bundled??(assets?.has(key)?await readIndexedAsset(assets.get(key),limit):null);
     }};
   }
@@ -165,4 +195,4 @@ function catalog(directory,fetcher) {
   async function manage(action,id){await ready;checkId(id);const job=jobs.get(id);if(action==='cancel'){if(job){job.controller.abort();if(job.state==='queued')job.state='cancelled';}return;}if(action==='delete'){if(job&&['queued','downloading','verifying'].includes(job.state))throw localizedError('official.error.activeDownload');hashes.delete(id);await extractions.get(id)?.promise.catch(()=>{});await fs.rm(path.join(directory,id+'.jar'),{force:true});await fs.rm(path.join(directory,'extracted',id),{recursive:true,force:true});extractions.delete(id);local.delete(id);jobs.delete(id);return;}if(!['normal','force','verify'].includes(action))throw localizedError('official.error.unknownAction');enqueue(id,action);}
   return {releases,client:id=>enqueue(id).promise,status,manage,readClientAsset,extractedAssetPath,localClient,languageDescription,templateAssets,prepareTemplateAssets:id=>templateAssetIndex(id,true),async languageClient(id,spec){await enqueue(id,'normal',spec).promise;const result=await localClient(id);if(result?.sha1!==spec.sha1)throw localizedError('official.error.checksumMismatch');return result;},async save(config){await ready;const value=validateSource(config);await write('download-source.json',JSON.stringify(value));settings=value;}};
 }
-module.exports={catalog,profiles,convertible,packFields,readClient};
+module.exports={catalog,profiles,convertible,packFields,readClient,resolveCreationVersion,sourceReferenceVersion,compatibleVersion,resourcePackRelease};
