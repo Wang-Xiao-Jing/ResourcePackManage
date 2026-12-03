@@ -1,6 +1,6 @@
 {
   "name": "resource-pack-workbench",
-  "version": "0.3.2",
+  "version": "0.5.0",
   "private": true,
   "description": "Minecraft Java 版资源包工作台",
   "main": "main.cjs",
@@ -11,7 +11,7 @@
     "sync:run": "node scripts/sync-run.cjs",
     "clean": "node scripts/clean.cjs",
     "installer": "node scripts/installer.cjs",
-    "test": "node --test tests/project.test.cjs tests/resource-ops.test.cjs tests/texture-project.test.cjs tests/variants.test.cjs tests/downloads.test.cjs tests/locales.test.cjs tests/locale-download.test.cjs tests/i18n-contract.test.cjs tests/assets-loader.test.cjs tests/tools-p1.test.cjs tests/editor-m1.test.cjs tests/editor-m2.test.cjs tests/editor-m3.test.cjs tests/aseprite.test.cjs tests/keybindings.test.cjs tests/paths-compat.test.cjs tests/mc-lang.test.cjs tests/version-rules.test.cjs tests/resource-sources.test.cjs tests/release-paths.test.cjs"
+    "test": "node --test tests/project.test.cjs tests/resource-ops.test.cjs tests/texture-project.test.cjs tests/variants.test.cjs tests/downloads.test.cjs tests/locales.test.cjs tests/locale-download.test.cjs tests/i18n-contract.test.cjs tests/assets-loader.test.cjs tests/tools-p1.test.cjs tests/editor-m1.test.cjs tests/editor-m2.test.cjs tests/editor-m3.test.cjs tests/aseprite.test.cjs tests/keybindings.test.cjs tests/paths-compat.test.cjs tests/mc-lang.test.cjs tests/version-rules.test.cjs tests/resource-sources.test.cjs tests/release-paths.test.cjs tests/dialogs.test.cjs"
   },
   "dependencies": {
     "adm-zip": "0.6.1"

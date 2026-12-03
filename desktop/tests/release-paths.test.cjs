@@ -10,6 +10,16 @@ const {verifyPayload}=require('../scripts/installer.cjs');
 const {parseChangelog,getReleaseNotes,assertVersionInChangelog,readCurrentReleaseNotes}=require('../changelog.cjs');
 const manifest=require('../package.json');
 
+test('当前桌面版本、锁文件、打包门禁和关于更新日志一致',()=>{
+  const lock=require('../package-lock.json');
+  assert.equal(lock.version,manifest.version);
+  assert.equal(lock.packages[''].version,manifest.version);
+  const changelog=path.join(__dirname,'../../CHANGELOG.md');
+  const current=assertVersionInChangelog(changelog,manifest.version);
+  assert.deepEqual(readCurrentReleaseNotes(path.join(__dirname,'..'),manifest.version),current);
+  assert.ok(current.sections.flatMap(section=>section.items).length>0);
+});
+
 async function fixture(context){
   const temp=await fs.realpath(os.tmpdir());
   const root=await fs.mkdtemp(path.join(temp,'rpm-release-paths-'));
