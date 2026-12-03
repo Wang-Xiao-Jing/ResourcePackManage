@@ -46,9 +46,13 @@ async function main(){
     const screenshot=name=>page.screenshot({path:path.join(shots,name)});
     const select=(id,value)=>locator(id).evaluate((control,next)=>{control.value=next;control.dispatchEvent(new Event('change',{bubbles:true}));},value);
     await click('theme');await page.locator('#theme-menu button:has-text("深色")').click();
-    await click('mode-draw');await click('wb-res-missing');
-    await page.locator('#wb-res-directory [data-directory="block"]').click();
-    await page.locator(`#wb-res-list [data-texture-key="${texture}"]`).click();
+    await click('mode-draw');
+    await page.locator('#resource-browser-dock [data-dock-tab="template"]').click();
+    const template=page.locator('#resource-browser-dock [data-dock-panel="template"]');
+    await template.locator('.rb-search').fill('sample.png');
+    await template.locator(`[data-resource-key="${texture}"]`).dblclick();
+    assert.equal(await locator('resource-source-target').inputValue(),texture);
+    await click('resource-source-submit');
     await locator('ed-canvas').waitFor();
     assert.equal(await page.locator('#ed-tools [data-tool]').count(),12);
     assert.deepEqual(await fs.readFile(path.join(variant,texture)),png);

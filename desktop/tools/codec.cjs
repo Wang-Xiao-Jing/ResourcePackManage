@@ -31,7 +31,7 @@ function paeth(a, b, c) {
   return c;
 }
 
-function decodePng(buf,{maxPixels=Infinity,maxWidth=Infinity,maxHeight=Infinity}={}) {
+function decodePng(buf,{maxPixels=Infinity,maxWidth=Infinity,maxHeight=Infinity,strict=false}={}) {
   if (!Buffer.isBuffer(buf)) buf = Buffer.from(buf);
   const sig = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
   if (buf.length < 8 || !buf.subarray(0, 8).equals(sig)) throw localizedError('tool.codec.invalidPng');
@@ -41,7 +41,8 @@ function decodePng(buf,{maxPixels=Infinity,maxWidth=Infinity,maxHeight=Infinity}
   if(buf[26]||buf[27]||interlace>1)throw localizedError('tool.codec.invalidPng');
   const depths={0:[1,2,4,8,16],2:[8,16],3:[1,2,4,8],4:[8,16],6:[8,16]}[colorType];
   if(!depths?.includes(bitDepth))throw localizedError('tool.codec.pngDepth',{depth:bitDepth});
-  let offset=33;
+  if(strict&&crc32(buf.subarray(12,29))!==buf.readUInt32BE(29))throw localizedError('tool.codec.invalidPng');
+  let offset=33,ended=false;
   let palette = null, trns = null;
   const idats = [];
   while (offset + 8 <= buf.length) {
@@ -49,13 +50,15 @@ function decodePng(buf,{maxPixels=Infinity,maxWidth=Infinity,maxHeight=Infinity}
     const type = buf.toString('ascii', offset + 4, offset + 8);
     if(length>buf.length-offset-12)throw localizedError('tool.codec.invalidPng');
     const data = buf.subarray(offset + 8, offset + 8 + length);
+    if(strict&&crc32(buf.subarray(offset+4,offset+8+length))!==buf.readUInt32BE(offset+8+length))throw localizedError('tool.codec.invalidPng');
     offset += 12 + length;
     if(type==='IHDR')throw localizedError('tool.codec.invalidPng');
     if (type === 'PLTE') palette = data;
     else if (type === 'tRNS') trns = data;
     else if (type === 'IDAT') idats.push(data);
-    else if (type === 'IEND') break;
+    else if (type === 'IEND'){ended=length===0;break;}
   }
+  if(strict&&(!ended||offset!==buf.length))throw localizedError('tool.codec.invalidPng');
   const channels = colorType === 6 ? 4 : colorType === 2 ? 3 : colorType === 4 ? 2 : 1;
   if(!idats.length||(colorType===3&&(!palette?.length||palette.length%3||palette.length>768)))throw localizedError('tool.codec.invalidPng');
   const bps = bitDepth === 16 ? 2 : 1;
@@ -265,7 +268,7 @@ function encodeGif(frames, delayCs = 10) {
   return Buffer.concat(chunks);
 }
 
-function lzwDecode(data, minCodeSize, pixelCount) {
+function lzwDecode(data, minCodeSize, pixelCount,strict=false) {
   const clearCode = 1 << minCodeSize, eoiCode = clearCode + 1, out = new Uint8Array(pixelCount);
   let outPos = 0, bitPos = 0, codeSize = minCodeSize + 1, nextCode = eoiCode + 1;
   const prefix = new Int32Array(4096), suffix = new Uint8Array(4096), stack = new Uint8Array(4096);
@@ -284,6 +287,7 @@ function lzwDecode(data, minCodeSize, pixelCount) {
     const code = readCode(codeSize);
     if (code === eoiCode) break;
     if (code === clearCode) { codeSize = minCodeSize + 1; nextCode = eoiCode + 1; prevCode = -1; continue; }
+    if(strict&&code>nextCode)throw localizedError('tool.codec.invalidGif');
     let cur = code, sp = 0;
     if (cur >= nextCode) { if (prevCode === -1) break; stack[sp++] = firstChar; cur = prevCode; }
     while (cur >= clearCode) { stack[sp++] = suffix[cur]; cur = prefix[cur]; }
@@ -295,14 +299,16 @@ function lzwDecode(data, minCodeSize, pixelCount) {
     }
     prevCode = code;
   }
+  if(strict&&outPos!==pixelCount)throw localizedError('tool.codec.invalidGif');
   return out;
 }
 
-function decodeGif(buf) {
+function decodeGif(buf,{firstFrameOnly=false,maxWidth=Infinity,maxHeight=Infinity}={}) {
   if (!Buffer.isBuffer(buf)) buf = Buffer.from(buf);
   const sig = buf.toString('ascii', 0, 6);
-  if (sig !== 'GIF87a' && sig !== 'GIF89a') throw localizedError('tool.codec.invalidGif');
+  if (buf.length<13||sig !== 'GIF87a' && sig !== 'GIF89a') throw localizedError('tool.codec.invalidGif');
   const width = buf.readUInt16LE(6), height = buf.readUInt16LE(8), packed = buf[10];
+  if(!width||!height||width>maxWidth||height>maxHeight)throw localizedError('tool.codec.invalidGif');
   let pos = 13, gct = null;
   if (packed & 0x80) { const size = 3 * (1 << ((packed & 7) + 1)); gct = buf.subarray(pos, pos + size); pos += size; }
   const frames = [], canvas = new Uint8Array(width * height * 4);
@@ -318,18 +324,25 @@ function decodeGif(buf) {
         transIdx = (flags & 1) ? buf[pos + 4] : -1; pos += 6;
       } else { while (pos < buf.length) { const n = buf[pos++]; if (n === 0) break; pos += n; } }
     } else if (block === 0x2c) {
+      if(pos+9>buf.length)throw localizedError('tool.codec.invalidGif');
       const left = buf.readUInt16LE(pos), top = buf.readUInt16LE(pos + 2);
       const fw = buf.readUInt16LE(pos + 4), fh = buf.readUInt16LE(pos + 6), fPacked = buf[pos + 8];
+      if(firstFrameOnly&&(!fw||!fh||left+fw>width||top+fh>height))throw localizedError('tool.codec.invalidGif');
       pos += 9;
       let ct = gct;
       if (fPacked & 0x80) { const size = 3 * (1 << ((fPacked & 7) + 1)); ct = buf.subarray(pos, pos + size); pos += size; }
       const minCodeSize = buf[pos++], subChunks = [];
       while (pos < buf.length) { const n = buf[pos++]; if (n === 0) break; subChunks.push(buf.subarray(pos, pos + n)); pos += n; }
-      const indices = lzwDecode(Buffer.concat(subChunks), minCodeSize, fw * fh);
+      if(firstFrameOnly&&(!(minCodeSize>=2&&minCodeSize<=8)||!subChunks.length||pos>buf.length))throw localizedError('tool.codec.invalidGif');
+      const indices = lzwDecode(Buffer.concat(subChunks), minCodeSize, fw * fh,firstFrameOnly);
       const prevCanvas = disposal === 3 ? new Uint8Array(canvas) : null;
-      for (let y = 0; y < fh; y++) {
+      const rows=[];
+      if(fPacked&0x40){
+        for(const [start,step] of [[0,8],[4,8],[2,4],[1,2]])for(let row=start;row<fh;row+=step)rows.push(row);
+      }else for(let row=0;row<fh;row++)rows.push(row);
+      for (const [sourceRow,y] of rows.entries()) {
         for (let x = 0; x < fw; x++) {
-          const ci = indices[y * fw + x];
+          const ci = indices[sourceRow * fw + x];
           if (ci === transIdx) continue;
           const di = ((top + y) * width + (left + x)) * 4;
           if (ct && ci * 3 + 2 < ct.length) {
@@ -338,6 +351,7 @@ function decodeGif(buf) {
         }
       }
       frames.push({ width, height, data: new Uint8Array(canvas), delayCs });
+      if(firstFrameOnly)break;
       if (disposal === 2) {
         for (let y = 0; y < fh; y++) for (let x = 0; x < fw; x++) {
           const di = ((top + y) * width + (left + x)) * 4;

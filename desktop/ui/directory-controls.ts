@@ -3,6 +3,7 @@ namespace DirectoryControls {
   type TreeOptions={
     selected:string;expanded:Set<string>;choose:(path:string)=>void;
     toggleLabel:(open:boolean)=>string;changed?:()=>void;
+    menu?:(event:MouseEvent,folder:string)=>void;
   };
 
   export function index<Entry>(entries:Entry[],folderOf:(entry:Entry)=>string,weight:(entry:Entry)=>number=()=>1){
@@ -70,7 +71,9 @@ namespace DirectoryControls {
       }else{
         const spacer=document.createElement('span');spacer.className='tree-toggle leaf';spacer.ariaHidden='true';row.append(spacer);
       }
-      row.append(item(directory.path,directory.name,directory.count,options.selected,options.choose));
+      const directoryButton=item(directory.path,directory.name,directory.count,options.selected,options.choose);
+      if(options.menu)directoryButton.oncontextmenu=event=>{event.preventDefault();options.menu?.(event,directory.path);};
+      row.append(directoryButton);
       fragment.append(node);
     }
     return fragment;
