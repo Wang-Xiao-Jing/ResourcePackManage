@@ -147,7 +147,10 @@ async function main(){
     const largeCardSelector=`${packSelector} [data-resource-key="${largeKey}"]`;
     const currentVersion=page.locator('#current-version');
     const selectVersion=async value=>{
-      await currentVersion.evaluate((select,next)=>{select.value=next;select.dispatchEvent(new Event('change',{bubbles:true}));},value);
+      await currentVersion.click();
+      assert.equal(await page.locator('#release-modes button[aria-pressed="true"]').textContent(),'已有');
+      await page.locator('#release-search').fill(value);
+      await page.locator(`#releases button[value="${value}"]`).click();
       await page.waitForFunction(next=>document.querySelector('#current-version').value===next,value);
     };
     const dimensions=element=>[element.naturalWidth,element.naturalHeight];
@@ -176,10 +179,11 @@ async function main(){
     await page.locator(largeCardSelector).click();
     assert.deepEqual(await imageSize('#inspect-img'),[largeWidth,largeHeight]);
     await page.locator('#mode-draw').click();
-    await page.locator('#wb-res-filter').fill(longName);
-    const workbenchTile=`#wb-res-list [data-texture-key="${largeKey}"]`;
+    await page.locator('#draw-resource-mount #resource-browser-dock').waitFor();
+    await filter.fill(longName);
+    const workbenchTile=`#draw-resource-mount ${largeCardSelector}`;
     await boundedThumbnail(`${workbenchTile} img`);
-    await page.locator(workbenchTile).click();
+    await page.locator(workbenchTile).dblclick();
     await page.locator('#ed-status').filter({hasText:/192\s*[×x]\s*128/}).waitFor({state:'visible'});
     await selectVersion(olderVersion);
     await page.locator('#mode-manage').click();

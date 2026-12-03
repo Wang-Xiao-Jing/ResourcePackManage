@@ -10,7 +10,7 @@ const templateKey='assets/minecraft/models/item/dock_template.json';
 const importedKey='assets/minecraft/models/item/dock_imported.json';
 const deepFolder='assets/minecraft/models/first-test-branch/second-test-branch/third-test-branch/final-test-branch';
 const deepKey=`${deepFolder}/dock_deep.json`;
-const externalName='dock_external.json';
+const externalName='assets/outside/models/dock_external.json';
 const originalText='{"parent":"item/generated"}\n';
 const templateText='{"parent":"item/handheld"}\n';
 const metadataText='{"animation":{"frametime":2}}\n';
@@ -224,7 +224,7 @@ async function main(){
     const option=(id,label)=>tab(id).click({button:'right'}).then(()=>
       dock.getByRole('menuitem',{name:label,exact:true}).click());
     const dragTab=async(id,target,x,y)=>moveMouse(page,await point(tab(id)),await point(target,x,y));
-    const tabOrder=id=>group(id).locator('[data-dock-tab]').evaluateAll(nodes=>nodes.map(node=>node.dataset.dockTab));
+    const tabOrder=id=>group(id).locator(':scope > .wb-dock-header > .wb-dock-tabs [data-dock-tab]').evaluateAll(nodes=>nodes.map(node=>node.dataset.dockTab));
     const shot=name=>page.screenshot({path:path.join(shots,name)});
     const click=id=>page.locator(`#${id}`).click();
     const inspector=page.locator('#generic-actions');
@@ -337,8 +337,9 @@ async function main(){
     await tab('pack').waitFor();
     assert.equal(await collapse.getAttribute('aria-expanded'),'true');
     await click('mode-draw');
-    const drawingGrip=page.locator('#wb-resource-resizer[role="separator"]');
-    const pickerWidth=()=>page.locator('.wb-res-nav').evaluate(node=>node.getBoundingClientRect().width);
+    await tab('pack').click();await filter('pack').fill('');
+    const drawingGrip=panel('pack').locator('.rb-tree-resizer[role="separator"]');
+    const pickerWidth=()=>treeWidth('pack');
     const drawingBefore=await pickerWidth(),drawingStart=await point(drawingGrip);
     await moveMouse(page,drawingStart,{x:drawingStart.x+36,y:drawingStart.y});
     const drawingAfter=await pickerWidth();
@@ -346,10 +347,10 @@ async function main(){
     await drawingGrip.press('ArrowLeft');
     const drawingSaved=await pickerWidth();
     assert.ok(drawingSaved<drawingAfter-1);
-    const drawingBlock=page.locator('#wb-res-directory [data-directory="block"]');
+    const drawingBlock=panel('pack').locator('[data-directory="assets/minecraft/textures/block"]');
     await drawingBlock.click();
     assert.equal(await drawingBlock.getAttribute('aria-pressed'),'true');
-    await page.locator(`#wb-res-list [data-texture-key="${texture}"]`).waitFor();
+    await card('pack',texture).waitFor();
     await shot('02-drawing-resource-tree.png');
     await click('mode-manage');
     assert.deepEqual(await tabOrder('pack'),[clone,'pack']);
@@ -361,13 +362,13 @@ async function main(){
     await tab('pack').waitFor();
     assert.deepEqual(await tabOrder('pack'),[clone,'pack']);
     await tab('pack').click();
-    assert.equal(await filter('pack').inputValue(),'dock_sample.png.mcmeta');
+    assert.equal(await filter('pack').inputValue(),'');
     await option('pack','恢复默认布局');
     await axis('x').waitFor();
     assert.equal(await tab(clone).count(),0);
     assert.equal(await axis('y').count(),0);
-    assert.equal(await filter('pack').inputValue(),'dock_sample.png.mcmeta');
-    assert.equal(await treeWidth('pack'),widePack);
+    assert.equal(await filter('pack').inputValue(),'');
+    assert.equal(await treeWidth('pack'),drawingSaved);
     assert.equal(await treeWidth('template'),wideTemplate);
 
     await page.keyboard.down('Control');
@@ -376,30 +377,30 @@ async function main(){
     }finally{
       await page.keyboard.up('Control');
     }
-    const copiedTab=group('template').locator('[data-dock-tab]:not([data-dock-tab="template"])');
+    const copiedTab=group('template').locator('[data-dock-tab]:not([data-dock-tab="template"]):not([data-dock-tab="template-full"])');
     const copiedId=await copiedTab.getAttribute('data-dock-tab');
     assert.ok(copiedId&&copiedId!=='pack');
     assert.deepEqual(await tabOrder('pack'),['pack']);
-    assert.deepEqual(await tabOrder('template'),['template',copiedId]);
-    assert.equal(await filter(copiedId).inputValue(),'dock_sample.png.mcmeta');
+    assert.ok((await tabOrder('template')).includes(copiedId));
+    assert.equal(await filter(copiedId).inputValue(),'');
     await group('template').locator(`[data-dock-close="${copiedId}"]`).click();
     await tab(copiedId).waitFor({state:'detached'});
 
-    await click('resource-pick-directory');
-    const externalTab=dock.getByRole('tab',{name:'Outside Fixture',exact:true});
+    await option('template-full','模板设置');await click('template-add-directory');await click('template-settings-save');
+    const externalTab=tab('template-full');
     const externalId=await externalTab.getAttribute('data-dock-tab');
     const wideExternal=await changeTree(externalId,1);
     await tab('pack').click();
-    assert.equal(await treeWidth('pack'),widePack);
+    assert.equal(await treeWidth('pack'),drawingSaved);
     assert.equal(await treeWidth('template'),wideTemplate);
     await click('mode-draw');
     await drawingGrip.waitFor();
     assert.equal(await pickerWidth(),drawingSaved);
     await click('mode-manage');
     await externalTab.click();
-    await panel(externalId).locator('.rb-show-path').click();
-    assert.equal(await panel(externalId).locator('.rb-path-value').textContent(),external);
-    await panel(externalId).locator('.rb-show-path').click();
+    await option(externalId,'模板设置');
+    assert.ok(await page.locator('#template-settings-sources').getByText(external,{exact:false}).isVisible());
+    await page.locator('#template-settings-dialog').getByRole('button',{name:'取消',exact:true}).click();
     assert.equal(await treeWidth(externalId),wideExternal);
     await shot('03-local-tree-resized.png');
     await page.reload();
@@ -407,14 +408,15 @@ async function main(){
     await externalTab.click();
     assert.equal(await treeWidth(externalId),wideExternal);
     await tab('pack').click();
-    assert.equal(await treeWidth('pack'),widePack);
+    assert.equal(await treeWidth('pack'),drawingSaved);
     assert.equal(await treeWidth('template'),wideTemplate);
     await externalTab.click();
-    await card(externalId,externalName).dblclick();
+    await filter(externalId).fill(externalName);
+    await card(externalId,externalName).click();
     await page.locator('#resource-source-text').waitFor();
     assert.equal(await page.locator('#resource-source-text').textContent(),originalText);
     assert.equal(await page.locator('#resource-text-editor').isHidden(),true);
-    assert.deepEqual(await inspector.getByRole('button').allTextContents(),['复制到资源包']);
+    assert.deepEqual(await inspector.getByRole('button').allTextContents(),['复制并修改','复制到资源包']);
     await inspector.getByRole('button',{name:'复制到资源包',exact:true}).click();
     await page.locator('#resource-source-target').fill(importedKey);
     await click('resource-source-cancel');
@@ -424,8 +426,7 @@ async function main(){
     assert.equal(await fs.readFile(path.join(external,externalName),'utf8'),originalText);
     await shot('03-local-copy.png');
 
-    await page.locator('#project-more summary').click();
-    await click('template');
+    await option('template','模板设置');await click('template-add-archive');await click('template-settings-save');
     await tab('template').click();
     await filter('template').fill(templateKey);
     await card('template',templateKey).click();

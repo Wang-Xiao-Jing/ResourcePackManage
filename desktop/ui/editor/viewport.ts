@@ -1,4 +1,8 @@
 namespace EditorCore {
+  export function zoomAnchorOffset(anchor:Point,before:{left:number;top:number;width:number;height:number},after:{left:number;top:number;width:number;height:number}):Point{
+    return {x:anchor.x-after.left-(anchor.x-before.left)*after.width/Math.max(1,before.width),
+      y:anchor.y-after.top-(anchor.y-before.top)*after.height/Math.max(1,before.height)};
+  }
   export class Viewport {
     readonly root:HTMLElement;
     readonly events=new AbortController();

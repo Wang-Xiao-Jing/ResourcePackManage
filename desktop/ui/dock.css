@@ -9,7 +9,7 @@
 .wb-dock .wb-dock-tab,.wb-dock .wb-dock-close,.wb-dock .wb-dock-add,.wb-dock .wb-dock-more,.wb-dock .wb-dock-collapse{border:0;box-shadow:none;background:transparent;color:inherit}
 .wb-dock .wb-dock-tab{display:block;min-width:0;min-height:var(--control-height);border-radius:0;padding:0 9px;font-size:var(--control-font);text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:grab}
 .wb-dock .wb-dock-close,.wb-dock .wb-dock-add,.wb-dock .wb-dock-more{padding:0;min-width:1.6rem;flex:none;border-radius:3px}
-.wb-dock .wb-dock-close:disabled{visibility:hidden}
+.wb-dock .wb-dock-close:disabled{display:none}
 .wb-dock .wb-dock-tab:hover,.wb-dock .wb-dock-close:hover,.wb-dock .wb-dock-add:hover,.wb-dock .wb-dock-more:hover{background:var(--wash)}
 .wb-dock button:focus-visible,.wb-dock-grip:focus-visible{outline:2px solid var(--accent,#5094f3);outline-offset:-2px}
 .wb-dock-body{position:relative;display:flex;flex:1 1 auto;min-width:0;min-height:0;overflow:hidden}
@@ -66,7 +66,6 @@
 #draw-dock .wb-draw-module{display:flex;flex-direction:column;min-width:0;min-height:0;container-type:inline-size}
 #draw-dock .wb-draw-module>.wb-dock-tools{flex:none;padding:4px var(--form-gap);border-bottom:1px solid var(--line)}
 #draw-dock .wb-dock-layers-grid{height:auto;grid-template-columns:minmax(0,min(230px,38%)) minmax(0,1fr)}
-#draw-dock .wb-res-nav{width:min(180px,40%);min-width:0}
 @container (max-width:420px){
   #draw-dock .wb-dock-layers-grid{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto}
   #draw-dock .layer-list{border-right:0}

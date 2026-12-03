@@ -12,6 +12,10 @@ namespace WorkbenchDock {
     canAdd?:(tab:Tab)=>boolean;dirty?:(tab:Tab)=>boolean;
     onBeforeClose?:(tab:Tab)=>boolean|Promise<boolean>;replacementOnClose?:(tab:Tab)=>Tab|undefined;
     persist?:(layout:Node)=>Node;
+    restore?:(stored:Node)=>Node;
+    resetInitial?:()=>Node;
+    onSave?:(tabs:Tab[])=>void;
+    tabActions?:(tab:Tab)=>Array<{label:string;run:()=>void;disabled?:boolean}>;
     canDrop?:(tab:Tab,target:Tab[])=>boolean;
   };
 
@@ -87,7 +91,10 @@ namespace WorkbenchDock {
     let layout:Layout=initial();
     try{
       const stored=localStorage.getItem(config.storageKey);
-      if(stored&&stored.length<=maxStorage)layout=decode(JSON.parse(stored),config.valid)??layout;
+      if(stored&&stored.length<=maxStorage){
+        const parsed=JSON.parse(stored);
+        layout=decode(config.restore?config.restore(parsed):parsed,config.valid)??layout;
+      }
     }catch{}
 
     const root=document.createElement('div');
@@ -120,6 +127,7 @@ namespace WorkbenchDock {
         const encoded=JSON.stringify(config.persist?.(layout)??layout);
         if(encoded.length<=maxStorage)localStorage.setItem(config.storageKey,encoded);
       }catch{}
+      config.onSave?.(tabs());
     }
 
     function content(tab:Tab){
@@ -170,8 +178,7 @@ namespace WorkbenchDock {
     }
 
     function focusTab(id:string){
-      const control=Array.from(root.querySelectorAll<HTMLButtonElement>('button[data-dock-tab]'))
-        .find(button=>button.dataset.dockTab===id);
+      const control=tabControls.get(id);
       control?.focus({preventScroll:true});
       control?.scrollIntoView({block:'nearest',inline:'nearest'});
     }
@@ -180,7 +187,8 @@ namespace WorkbenchDock {
       group.active=tab.id;
       const view=groupViews.get(group);
       if(view){
-        for(const item of Array.from(view.querySelectorAll<HTMLElement>('[data-dock-tab-item]'))){
+        const header=view.querySelector(':scope > .wb-dock-header');
+        for(const item of Array.from(header?.querySelectorAll<HTMLElement>(':scope > .wb-dock-tabs > [data-dock-tab-item]')??[])){
           const active=item.dataset.dockTabItem===tab.id;
           item.dataset.dockActive=String(active);
           const control=item.querySelector<HTMLButtonElement>('[data-dock-tab]');
@@ -193,7 +201,7 @@ namespace WorkbenchDock {
           const panel=panelCache.get(entry.id);
           if(panel)panel.hidden=entry.id!==tab.id;
         }
-        const plus=view.querySelector<HTMLElement>('[data-dock-add]');
+        const plus=header?.querySelector<HTMLElement>(':scope > [data-dock-add]');
         if(plus){plus.dataset.dockAdd=tab.id;plus.hidden=!(config.canAdd?.(tab)??true);}
       }
       save();
@@ -260,7 +268,7 @@ namespace WorkbenchDock {
 
     function reset(override?:Node){
       const previous=tabs();
-      layout=(override&&decode(override,config.valid))||initial();
+      layout=(override&&decode(override,config.valid))||(config.resetInitial&&decode(config.resetInitial(),config.valid))||initial();
       const next=tabs();
       const byId=new Map(previous.map(tab=>[tab.id,tab]));
       for(const group of groups(layout)){
@@ -293,17 +301,18 @@ namespace WorkbenchDock {
       menu=popup;
       popup.setAttribute('role','menu');
       popup.dataset.dockMenu=tab.id;
-      const item=(name:string,action:()=>void,disabled=false)=>{
-        const control=button(popup,'wb-dock-menu-item',message(name),()=>{closeMenu();action();});
+      const item=(label:string,action:()=>void,disabled=false)=>{
+        const control=button(popup,'wb-dock-menu-item',label,()=>{closeMenu();action();});
         control.setAttribute('role','menuitem');
         control.disabled=disabled;
       };
-      if(config.duplicate)item('duplicate',()=>{
+      for(const action of config.tabActions?.(tab)??[])item(action.label,action.run,action.disabled);
+      if(config.duplicate)item(message('duplicate'),()=>{
         const duplicate=config.duplicate?.(tab);
         if(duplicate)add(duplicate,tab.id);
       },tabs().length>=maxTabs||!(config.canDuplicate?.(tab)??true));
-      item('close',()=>closeTab(tab),!canClose(tab));
-      item('reset',()=>reset());
+      item(message('close'),()=>closeTab(tab),!canClose(tab));
+      item(message('reset'),()=>reset());
       popup.style.left=`${Math.max(4,Math.min(x,window.innerWidth-popup.offsetWidth-4))}px`;
       popup.style.top=`${Math.max(4,Math.min(y,window.innerHeight-popup.offsetHeight-4))}px`;
       const items=Array.from(popup.querySelectorAll<HTMLButtonElement>('button:not(:disabled)'));
@@ -411,6 +420,7 @@ namespace WorkbenchDock {
         const drop=candidate(event);
         if(!drop||!dragged)return;
         event.preventDefault();
+        event.stopPropagation();
         const tab=dragged;
         dragged=null;
         clearHighlight();
